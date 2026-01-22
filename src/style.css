@@ -444,3 +444,69 @@ body,
   background-color: var(--divider-color);
   margin: 4px;
 }
+
+/* Dialog 样式 */
+.el-dialog {
+  border-radius: var(--radius-large) !important;
+  background: var(--bg-secondary) !important;
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-lg) !important;
+}
+
+.el-dialog__header {
+  padding: 20px 24px 16px !important;
+  border-bottom: 1px solid var(--divider-color);
+  margin-right: 0 !important;
+}
+
+.el-dialog__title {
+  font-size: 18px !important;
+  font-weight: 600 !important;
+  color: var(--text-primary) !important;
+}
+
+.el-dialog__headerbtn {
+  top: 16px !important;
+  right: 16px !important;
+}
+
+.el-dialog__body {
+  padding: 24px !important;
+}
+
+.el-dialog__footer {
+  padding: 16px 24px !important;
+  border-top: 1px solid var(--divider-color);
+}
+
+.el-overlay {
+  backdrop-filter: blur(4px);
+}
+
+/* 设置对话框特定样式 */
+.settings-dialog-wrapper .el-dialog {
+  max-width: 680px;
+}
+
+.settings-menu {
+  border-right: none !important;
+}
+
+.settings-menu .el-menu-item {
+  margin: 2px 0 !important;
+  border-radius: var(--radius-small) !important;
+}
+
+.settings-menu .el-menu-item.is-active {
+  background-color: rgba(var(--color-primary-rgb), 0.1) !important;
+}
+
+.el-radio-button__inner {
+  border-radius: var(--radius-small) !important;
+  border: 1px solid var(--border-color) !important;
+}
+
+.el-radio-button__original:checked + .el-radio-button__inner {
+  background-color: var(--color-primary) !important;
+  border-color: var(--color-primary) !important;
+}

@@ -5,8 +5,13 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use lazy_static::lazy_static;
-use mysql::{Opts, OptsBuilder, Pool, Row, prelude::Queryable};
+use mysql::{prelude::Queryable, Opts, OptsBuilder, Pool, Row};
 use serde::{Deserialize, Serialize};
+
+mod ai_service;
+mod ai_store;
+
+use ai_store::{AiConversation, AiSettings};
 
 // ============================================================================
 // 全局连接池管理
@@ -14,7 +19,8 @@ use serde::{Deserialize, Serialize};
 
 lazy_static! {
     static ref CONNECTION_POOLS: Mutex<HashMap<String, Pool>> = Mutex::new(HashMap::new());
-    static ref CONNECTION_CONFIGS: Mutex<HashMap<String, ConnectionConfig>> = Mutex::new(HashMap::new());
+    static ref CONNECTION_CONFIGS: Mutex<HashMap<String, ConnectionConfig>> =
+        Mutex::new(HashMap::new());
 }
 
 // ============================================================================
@@ -94,46 +100,60 @@ fn build_mysql_opts(config: &ConnectionConfig) -> Opts {
         .tcp_port(config.port)
         .user(Some(config.username.clone()))
         .pass(config.password.clone())
-        .db_name(if config.database.is_empty() { None } else { Some(config.database.clone()) });
-    
+        .db_name(if config.database.is_empty() {
+            None
+        } else {
+            Some(config.database.clone())
+        });
+
     Opts::from(builder)
 }
 
 fn get_pool(connection_id: &str) -> Result<Pool, String> {
     let pools = CONNECTION_POOLS.lock().map_err(|e| e.to_string())?;
-    pools.get(connection_id)
+    pools
+        .get(connection_id)
         .cloned()
         .ok_or_else(|| format!("连接 {} 不存在或未建立", connection_id))
 }
 
 fn row_to_json_values(row: &Row) -> Vec<serde_json::Value> {
     let mut values = Vec::new();
-    
+
     for i in 0..row.len() {
         let mysql_val: Option<mysql::Value> = row.get(i);
-        
+
         let val = match mysql_val {
             Some(mysql::Value::NULL) | None => serde_json::Value::Null,
-            Some(mysql::Value::Bytes(b)) => {
-                match String::from_utf8(b) {
-                    Ok(s) => serde_json::Value::String(s),
-                    Err(_) => serde_json::Value::String("[Binary]".to_string()),
-                }
+            Some(mysql::Value::Bytes(b)) => match String::from_utf8(b) {
+                Ok(s) => serde_json::Value::String(s),
+                Err(_) => serde_json::Value::String("[Binary]".to_string()),
             },
             Some(mysql::Value::Int(n)) => serde_json::Value::Number(serde_json::Number::from(n)),
             Some(mysql::Value::UInt(n)) => serde_json::Value::Number(serde_json::Number::from(n)),
-            Some(mysql::Value::Float(f)) => serde_json::Number::from_f64(f as f64).map(serde_json::Value::Number).unwrap_or(serde_json::Value::Null),
-            Some(mysql::Value::Double(f)) => serde_json::Number::from_f64(f).map(serde_json::Value::Number).unwrap_or(serde_json::Value::Null),
-            Some(mysql::Value::Date(y, m, d, h, min, s, ms)) => {
-                serde_json::Value::String(format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}", y, m, d, h, min, s, ms))
-            },
-            Some(mysql::Value::Time(neg, d, h, m, s, ms)) => {
-                serde_json::Value::String(format!("{}{:02}:{:02}:{:02}:{:02}.{:03}", if neg { "-" } else { "" }, d, h, m, s, ms))
-            },
+            Some(mysql::Value::Float(f)) => serde_json::Number::from_f64(f as f64)
+                .map(serde_json::Value::Number)
+                .unwrap_or(serde_json::Value::Null),
+            Some(mysql::Value::Double(f)) => serde_json::Number::from_f64(f)
+                .map(serde_json::Value::Number)
+                .unwrap_or(serde_json::Value::Null),
+            Some(mysql::Value::Date(y, m, d, h, min, s, ms)) => serde_json::Value::String(format!(
+                "{:04}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}",
+                y, m, d, h, min, s, ms
+            )),
+            Some(mysql::Value::Time(neg, d, h, m, s, ms)) => serde_json::Value::String(format!(
+                "{}{:02}:{:02}:{:02}:{:02}.{:03}",
+                if neg { "-" } else { "" },
+                d,
+                h,
+                m,
+                s,
+                ms
+            )),
         };
         values.push(val);
     }
-    
+
     values
 }
 
@@ -145,19 +165,24 @@ fn row_to_json_values(row: &Row) -> Vec<serde_json::Value> {
 async fn test_connection(config: ConnectionConfig) -> Result<bool, String> {
     let opts = build_mysql_opts(&config);
     let pool = Pool::new(opts).map_err(|e| format!("连接失败: {}", e))?;
-    let _conn = pool.get_conn().map_err(|e| format!("获取连接失败: {}", e))?;
+    let _conn = pool
+        .get_conn()
+        .map_err(|e| format!("获取连接失败: {}", e))?;
     Ok(true)
 }
 
 #[tauri::command]
 async fn connect(config: ConnectionConfig) -> Result<String, String> {
-    let id = config.id.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let id = config
+        .id
+        .clone()
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let opts = build_mysql_opts(&config);
     let pool = Pool::new(opts).map_err(|e| format!("创建连接池失败: {}", e))?;
-    
+
     // 测试连接是否有效
     let _conn = pool.get_conn().map_err(|e| format!("连接失败: {}", e))?;
-    
+
     // 存储连接池和配置
     {
         let mut pools = CONNECTION_POOLS.lock().map_err(|e| e.to_string())?;
@@ -167,7 +192,7 @@ async fn connect(config: ConnectionConfig) -> Result<String, String> {
         let mut configs = CONNECTION_CONFIGS.lock().map_err(|e| e.to_string())?;
         configs.insert(id.clone(), config);
     }
-    
+
     Ok(id)
 }
 
@@ -192,18 +217,22 @@ async fn disconnect(connection_id: String) -> Result<bool, String> {
 #[tauri::command]
 async fn load_databases(connection_id: String) -> Result<Vec<String>, String> {
     let pool = get_pool(&connection_id)?;
-    let mut conn = pool.get_conn().map_err(|e| format!("获取连接失败: {}", e))?;
-    
+    let mut conn = pool
+        .get_conn()
+        .map_err(|e| format!("获取连接失败: {}", e))?;
+
     let result: Vec<String> = conn
         .query("SHOW DATABASES")
         .map_err(|e| format!("查询数据库列表失败: {}", e))?;
-    
+
     // 过滤系统数据库
     let filtered: Vec<String> = result
         .into_iter()
-        .filter(|db| !["information_schema", "performance_schema", "mysql", "sys"].contains(&db.as_str()))
+        .filter(|db| {
+            !["information_schema", "performance_schema", "mysql", "sys"].contains(&db.as_str())
+        })
         .collect();
-    
+
     Ok(filtered)
 }
 
@@ -211,8 +240,10 @@ async fn load_databases(connection_id: String) -> Result<Vec<String>, String> {
 #[tauri::command]
 async fn load_tables(connection_id: String, database: String) -> Result<Vec<TableInfo>, String> {
     let pool = get_pool(&connection_id)?;
-    let mut conn = pool.get_conn().map_err(|e| format!("获取连接失败: {}", e))?;
-    
+    let mut conn = pool
+        .get_conn()
+        .map_err(|e| format!("获取连接失败: {}", e))?;
+
     let query = format!(
         r#"
         SELECT 
@@ -225,25 +256,35 @@ async fn load_tables(connection_id: String, database: String) -> Result<Vec<Tabl
         "#,
         database
     );
-    
+
     let result: Vec<(String, Option<String>, Option<u64>)> = conn
         .query(&query)
         .map_err(|e| format!("查询表列表失败: {}", e))?;
-    
+
     let tables: Vec<TableInfo> = result
         .into_iter()
-        .map(|(name, comment, row_count)| TableInfo { name, comment, row_count })
+        .map(|(name, comment, row_count)| TableInfo {
+            name,
+            comment,
+            row_count,
+        })
         .collect();
-    
+
     Ok(tables)
 }
 
 /// 加载表的列信息
 #[tauri::command]
-async fn load_columns(connection_id: String, database: String, table: String) -> Result<Vec<ColumnInfo>, String> {
+async fn load_columns(
+    connection_id: String,
+    database: String,
+    table: String,
+) -> Result<Vec<ColumnInfo>, String> {
     let pool = get_pool(&connection_id)?;
-    let mut conn = pool.get_conn().map_err(|e| format!("获取连接失败: {}", e))?;
-    
+    let mut conn = pool
+        .get_conn()
+        .map_err(|e| format!("获取连接失败: {}", e))?;
+
     let query = format!(
         r#"
         SELECT 
@@ -260,15 +301,23 @@ async fn load_columns(connection_id: String, database: String, table: String) ->
         "#,
         database, table
     );
-    
-    let result: Vec<(String, String, String, Option<String>, String, Option<String>, String)> = conn
+
+    let result: Vec<(
+        String,
+        String,
+        String,
+        Option<String>,
+        String,
+        Option<String>,
+        String,
+    )> = conn
         .query(&query)
         .map_err(|e| format!("查询列信息失败: {}", e))?;
-    
+
     let columns: Vec<ColumnInfo> = result
         .into_iter()
-        .map(|(name, col_type, is_nullable, default_value, extra, comment, column_key)| {
-            ColumnInfo {
+        .map(
+            |(name, col_type, is_nullable, default_value, extra, comment, column_key)| ColumnInfo {
                 name,
                 col_type,
                 nullable: is_nullable == "YES",
@@ -276,10 +325,10 @@ async fn load_columns(connection_id: String, database: String, table: String) ->
                 extra,
                 comment,
                 is_primary: column_key == "PRI",
-            }
-        })
+            },
+        )
         .collect();
-    
+
     Ok(columns)
 }
 
@@ -287,8 +336,10 @@ async fn load_columns(connection_id: String, database: String, table: String) ->
 #[tauri::command]
 async fn load_views(connection_id: String, database: String) -> Result<Vec<ViewInfo>, String> {
     let pool = get_pool(&connection_id)?;
-    let mut conn = pool.get_conn().map_err(|e| format!("获取连接失败: {}", e))?;
-    
+    let mut conn = pool
+        .get_conn()
+        .map_err(|e| format!("获取连接失败: {}", e))?;
+
     let query = format!(
         r#"
         SELECT TABLE_NAME
@@ -298,33 +349,35 @@ async fn load_views(connection_id: String, database: String) -> Result<Vec<ViewI
         "#,
         database
     );
-    
+
     let result: Vec<String> = conn
         .query(&query)
         .map_err(|e| format!("查询视图列表失败: {}", e))?;
-    
-    let views: Vec<ViewInfo> = result
-        .into_iter()
-        .map(|name| ViewInfo { name })
-        .collect();
-    
+
+    let views: Vec<ViewInfo> = result.into_iter().map(|name| ViewInfo { name }).collect();
+
     Ok(views)
 }
 
 /// 加载索引信息
 #[tauri::command]
-async fn load_indexes(connection_id: String, database: String, table: String) -> Result<Vec<IndexInfo>, String> {
+async fn load_indexes(
+    connection_id: String,
+    database: String,
+    table: String,
+) -> Result<Vec<IndexInfo>, String> {
     let pool = get_pool(&connection_id)?;
-    let mut conn = pool.get_conn().map_err(|e| format!("获取连接失败: {}", e))?;
-    
-    let query = format!(
-        r#"SHOW INDEX FROM `{}`.`{}`"#,
-        database, table
-    );
-    
+    let mut conn = pool
+        .get_conn()
+        .map_err(|e| format!("获取连接失败: {}", e))?;
+
+    let query = format!(r#"SHOW INDEX FROM `{}`.`{}`"#, database, table);
+
     // SHOW INDEX 返回多列，我们取需要的字段
-    let result: Vec<Row> = conn.query(&query).map_err(|e| format!("查询索引信息失败: {}", e))?;
-    
+    let result: Vec<Row> = conn
+        .query(&query)
+        .map_err(|e| format!("查询索引信息失败: {}", e))?;
+
     let indexes: Vec<IndexInfo> = result
         .iter()
         .map(|row| {
@@ -332,7 +385,7 @@ async fn load_indexes(connection_id: String, database: String, table: String) ->
             let column_name: String = row.get("Column_name").unwrap_or_default();
             let non_unique: i32 = row.get("Non_unique").unwrap_or(1);
             let index_type: String = row.get("Index_type").unwrap_or_default();
-            
+
             IndexInfo {
                 name,
                 column_name,
@@ -341,7 +394,7 @@ async fn load_indexes(connection_id: String, database: String, table: String) ->
             }
         })
         .collect();
-    
+
     Ok(indexes)
 }
 
@@ -350,30 +403,43 @@ async fn load_indexes(connection_id: String, database: String, table: String) ->
 // ============================================================================
 
 #[tauri::command]
-async fn execute_sql(connection_id: String, sql: String, database: String) -> Result<QueryResult, String> {
+async fn execute_sql(
+    connection_id: String,
+    sql: String,
+    database: String,
+) -> Result<QueryResult, String> {
     let start = Instant::now();
-    
+
     let pool = get_pool(&connection_id)?;
-    let mut conn = pool.get_conn().map_err(|e| format!("获取连接失败: {}", e))?;
-    
+    let mut conn = pool
+        .get_conn()
+        .map_err(|e| format!("获取连接失败: {}", e))?;
+
     // 切换数据库
     if !database.is_empty() {
         conn.query_drop(format!("USE `{}`", database))
             .map_err(|e| format!("切换数据库失败: {}", e))?;
     }
-    
-    let result = conn.query_iter(&sql).map_err(|e| format!("执行查询失败: {}", e))?;
-    let columns: Vec<String> = result.columns().as_ref().iter().map(|c| c.name_str().to_string()).collect();
+
+    let result = conn
+        .query_iter(&sql)
+        .map_err(|e| format!("执行查询失败: {}", e))?;
+    let columns: Vec<String> = result
+        .columns()
+        .as_ref()
+        .iter()
+        .map(|c| c.name_str().to_string())
+        .collect();
     let mut rows = Vec::new();
-    
+
     for row_result in result {
         let row = row_result.map_err(|e| format!("读取行失败: {}", e))?;
         rows.push(row_to_json_values(&row));
     }
-    
+
     let execution_time = start.elapsed().as_millis() as u64;
     let row_count = rows.len();
-    
+
     Ok(QueryResult {
         columns,
         rows,
@@ -384,10 +450,101 @@ async fn execute_sql(connection_id: String, sql: String, database: String) -> Re
 }
 
 // ============================================================================
+// AI 设置存储命令
+// ============================================================================
+
+#[tauri::command]
+async fn get_ai_settings() -> Result<AiSettings, String> {
+    ai_store::load_ai_settings()
+}
+
+#[tauri::command]
+async fn store_ai_settings(settings: AiSettings) -> Result<bool, String> {
+    ai_store::save_ai_settings(&settings)?;
+    Ok(true)
+}
+
+#[tauri::command]
+async fn get_ai_conversations() -> Result<Vec<AiConversation>, String> {
+    let store = ai_store::load_ai_conversations()?;
+    Ok(store.conversations)
+}
+
+#[tauri::command]
+async fn store_ai_conversations(conversations: Vec<AiConversation>) -> Result<bool, String> {
+    ai_store::save_ai_conversations(&conversations)?;
+    Ok(true)
+}
+
+#[tauri::command]
+async fn get_app_settings() -> Result<serde_json::Value, String> {
+    ai_store::load_app_settings()
+}
+
+#[tauri::command]
+async fn store_app_settings(settings: serde_json::Value) -> Result<bool, String> {
+    ai_store::save_app_settings(&settings)?;
+    Ok(true)
+}
+
+#[tauri::command]
+async fn test_ai_connection(settings: AiSettings) -> Result<bool, String> {
+    let ai_service = ai_service::AiService::new();
+
+    let test_messages = vec![ai_service::Message {
+        role: "user".to_string(),
+        content: "Hello".to_string(),
+    }];
+
+    match ai_service.chat(&settings, &test_messages).await {
+        Ok(_) => Ok(true),
+        Err(e) => Err(e),
+    }
+}
+
+// ============================================================================
+// AI 对话命令
+// ============================================================================
+
+#[tauri::command]
+async fn ai_chat(
+    message: String,
+    _conversation_id: Option<String>,
+    schema_context: String,
+    settings: AiSettings,
+) -> Result<String, String> {
+    let ai_service = ai_service::AiService::new();
+
+    let mut messages = Vec::new();
+
+    if !schema_context.is_empty() {
+        let system_prompt = ai_service::build_system_prompt(&schema_context);
+        messages.push(ai_service::Message {
+            role: "system".to_string(),
+            content: system_prompt,
+        });
+    }
+
+    messages.push(ai_service::Message {
+        role: "user".to_string(),
+        content: message,
+    });
+
+    // 如果有 conversation_id，这里未来可以加载历史消息上下文
+    // 目前暂时只发送当前消息和 system prompt
+
+    let response = ai_service.chat(&settings, &messages).await?;
+
+    Ok(response)
+}
+
+// ============================================================================
 // 应用入口
 // ============================================================================
 
 fn main() {
+    env_logger::init();
+
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_store::Builder::default().build())
@@ -403,7 +560,15 @@ fn main() {
             load_tables,
             load_columns,
             load_views,
-            load_indexes
+            load_indexes,
+            get_ai_settings,
+            store_ai_settings,
+            get_ai_conversations,
+            store_ai_conversations,
+            get_app_settings,
+            store_app_settings,
+            test_ai_connection,
+            ai_chat
         ])
         .run(tauri::generate_context!())
         .expect("运行 Tauri 应用时发生错误");

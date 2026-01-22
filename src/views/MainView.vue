@@ -101,6 +101,16 @@
                 <QueryHistory />
               </el-tab-pane>
               
+              <el-tab-pane name="ai">
+                <template #label>
+                  <div class="tab-label">
+                    <el-icon><SparklesIcon :size="16" /></el-icon>
+                    <span>AI 助手</span>
+                  </div>
+                </template>
+                <AiChat />
+              </el-tab-pane>
+              
               <el-tab-pane name="messages">
                 <template #label>
                   <div class="tab-label">
@@ -156,12 +166,13 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { ChevronLeft as ChevronLeftIcon, ChevronRight as ChevronRightIcon, Code as CodeIcon, History as HistoryIcon, MessageSquare as MessageSquareIcon, Grid as GridIcon, Eye as EyeIcon, X as XIcon } from 'lucide-vue-next'
+import { ChevronLeft as ChevronLeftIcon, ChevronRight as ChevronRightIcon, Code as CodeIcon, History as HistoryIcon, MessageSquare as MessageSquareIcon, Grid as GridIcon, Eye as EyeIcon, X as XIcon, Sparkles as SparklesIcon } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
 import DatabaseExplorer from '../components/DatabaseExplorer.vue'
 import SqlEditor from '../components/SqlEditor.vue'
 import ResultsPanel from '../components/ResultsPanel.vue'
 import QueryHistory from '../components/QueryHistory.vue'
+import AiChat from '../components/AiChat.vue'
 
 const store = useConnectionStore()
 const activeConsoleTab = ref('editor')

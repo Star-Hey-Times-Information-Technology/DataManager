@@ -20,6 +20,10 @@
         </div>
         <template #dropdown>
           <el-dropdown-menu class="settings-dropdown-menu">
+            <el-dropdown-item command="settings">
+              <el-icon><SettingsIcon :size="14" /></el-icon>
+              <span>应用设置</span>
+            </el-dropdown-item>
             <el-dropdown-item command="about">
               <el-icon><InfoIcon :size="14" /></el-icon>
               <span>关于</span>
@@ -49,6 +53,12 @@
         <div class="copyright">© 2026 星赫时代. All Rights Reserved.</div>
       </div>
     </el-dialog>
+
+    <!-- 设置对话框 -->
+    <SettingsDialog
+      v-model="settingsDialogVisible"
+      ref="settingsDialogRef"
+    />
   </div>
 </template>
 
@@ -62,6 +72,7 @@ import {
 } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
 import { ref } from 'vue'
+import SettingsDialog from './SettingsDialog.vue'
 
 const store = useConnectionStore()
 
@@ -71,10 +82,14 @@ const isConnected = computed(() =>
 )
 
 const aboutDialogVisible = ref(false)
+const settingsDialogVisible = ref(false)
+const settingsDialogRef = ref()
 
 const handleCommand = (command: string) => {
   if (command === 'about') {
     aboutDialogVisible.value = true
+  } else if (command === 'settings') {
+    settingsDialogVisible.value = true
   }
 }
 </script>
