@@ -1,0 +1,279 @@
+<template>
+  <div class="header-container glass-effect">
+    <div class="header-left">
+      <div v-if="activeConnectionId" class="connection-status-chip" :class="{ connected: isConnected }">
+        <el-icon class="status-icon">
+          <component :is="isConnected ? LinkIcon : Link2OffIcon" :size="14" />
+        </el-icon>
+        <span class="status-label">{{ isConnected ? '已连接' : '待连接' }}</span>
+      </div>
+    </div>
+    
+    <div class="header-right fill-remaining">
+      <!-- 填充宽度的背景条，但不可交互 -->
+      <div class="full-width-bar"></div>
+      
+      <!-- 实际可交互的设置菜单 -->
+      <el-dropdown trigger="click" @command="handleCommand">
+        <div class="settings-action-trigger">
+          <el-icon class="settings-icon"><SettingsIcon :size="18" /></el-icon>
+        </div>
+        <template #dropdown>
+          <el-dropdown-menu class="settings-dropdown-menu">
+            <el-dropdown-item command="about">
+              <el-icon><InfoIcon :size="14" /></el-icon>
+              <span>关于</span>
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+    </div>
+
+    <!-- 关于对话框 -->
+    <el-dialog
+      v-model="aboutDialogVisible"
+      title="关于"
+      width="380px"
+      center
+      align-center
+      append-to-body
+      class="custom-about-dialog"
+    >
+      <div class="about-content">
+        <div class="about-logo">
+          <img src="/logo_transparent100.png" alt="Logo" />
+        </div>
+        <h3 class="app-name">星赫系列 - 数据管理工具</h3>
+        <p class="app-version">版本号: v0.1.0</p>
+        <p class="app-desc">基于 Tauri + Vue3 的现代化数据库管理专家</p>
+        <div class="copyright">© 2026 星赫时代. All Rights Reserved.</div>
+      </div>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import { 
+  Settings as SettingsIcon,
+  Link as LinkIcon,
+  Link2Off as Link2OffIcon,
+  Info as InfoIcon
+} from 'lucide-vue-next'
+import { useConnectionStore } from '@/stores/connection'
+import { ref } from 'vue'
+
+const store = useConnectionStore()
+
+const activeConnectionId = computed(() => store.activeConnectionId)
+const isConnected = computed(() => 
+  activeConnectionId.value ? store.connectionStates.get(activeConnectionId.value)?.connected : false
+)
+
+const aboutDialogVisible = ref(false)
+
+const handleCommand = (command: string) => {
+  if (command === 'about') {
+    aboutDialogVisible.value = true
+  }
+}
+</script>
+
+<style scoped>
+.header-container {
+  display: flex;
+  align-items: stretch; /* 子元素垂直拉满 */
+  height: 100%;
+  width: 100%; /* 宽度拉满 */
+  padding-left: 24px;
+  padding-right: 0;
+  border-bottom: 1px solid var(--border-color);
+  background-color: var(--bg-secondary);
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.header-right.fill-remaining {
+  flex: 1;
+  display: flex;
+  align-items: stretch; /* 垂直拉满 */
+  margin-left: 20px;
+}
+
+.connection-status-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  background-color: var(--bg-tertiary);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--divider-color);
+  transition: var(--transition-normal);
+}
+
+.connection-status-chip.connected {
+  background-color: rgba(var(--color-primary-rgb), 0.1);
+  border-color: rgba(var(--color-primary-rgb), 0.2);
+  color: var(--color-primary);
+}
+
+.status-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.search-wrapper {
+  position: relative;
+  width: 400px;
+}
+
+.custom-search :deep(.el-input__wrapper) {
+  background-color: var(--bg-secondary);
+  border-radius: var(--radius-medium);
+  box-shadow: none;
+  border: 1px solid transparent;
+  transition: var(--transition-normal);
+  padding: 4px 12px;
+}
+
+.custom-search :deep(.el-input__wrapper.is-focus) {
+  background-color: var(--bg-primary);
+  border-color: var(--color-primary);
+  box-shadow: 0 4px 12px rgba(82, 102, 255, 0.1);
+}
+
+.header-right.fill-remaining {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end; /* 按钮整体靠右 */
+  margin-left: 20px;
+  position: relative; /* 为背景条定位 */
+}
+
+.full-width-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 14px; /* 上下留一点空隙，形成胶囊感 */
+  bottom: 14px;
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-medium);
+  z-index: 1;
+  pointer-events: none; /* 仅作为背景装饰，不响应点击 */
+}
+
+.settings-action-trigger {
+  position: relative;
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-radius: var(--radius-small);
+  transition: all 0.2s;
+}
+
+.settings-action-trigger:hover {
+  background-color: var(--bg-tertiary); /* 仅在该按钮区域高亮 */
+  color: var(--color-primary);
+}
+
+.settings-icon {
+  transition: transform 0.3s;
+}
+
+.settings-action-trigger:hover .settings-icon {
+  transform: rotate(30deg);
+}
+
+.user-avatar {
+  background-color: var(--bg-secondary);
+  color: var(--text-secondary);
+  cursor: pointer;
+  border: 1px solid var(--border-color);
+  transition: var(--transition-normal);
+}
+
+.user-avatar:hover {
+  border-color: var(--color-primary);
+}
+
+.custom-dropdown {
+  border-radius: var(--radius-medium);
+  padding: 8px;
+  box-shadow: var(--shadow-lg);
+}
+
+.mr-2 {
+  margin-right: 8px;
+}
+
+/* 关于对话框样式 */
+.about-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 10px 0;
+}
+
+.about-logo {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 16px;
+  background-color: var(--bg-primary);
+  border-radius: 12px;
+  padding: 8px;
+  box-shadow: var(--shadow-sm);
+}
+
+.about-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.app-name {
+  margin: 0 0 8px 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.app-version {
+  margin: 0 0 12px 0;
+  font-size: 13px;
+  color: var(--color-primary);
+  font-weight: 600;
+  background-color: rgba(var(--color-primary-rgb), 0.1);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+}
+
+.app-desc {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  margin-bottom: 24px;
+}
+
+.copyright {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+:deep(.settings-dropdown-menu) {
+  min-width: 120px;
+  border-radius: var(--radius-medium);
+}
+</style>

@@ -1,0 +1,36 @@
+{
+  "name": "data-management",
+  "version": "0.1.0",
+  "description": "A Tauri + Vue3 Database Management Desktop Application",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.0",
+    "@tauri-apps/plugin-clipboard-manager": "^2.3.2",
+    "@tauri-apps/plugin-dialog": "^2.6.0",
+    "@tauri-apps/plugin-fs": "^2.4.5",
+    "@tauri-apps/plugin-store": "^2.4.2",
+    "@vueuse/core": "^10.7.0",
+    "element-plus": "^2.5.0",
+    "lucide-vue-next": "^0.562.0",
+    "monaco-editor": "^0.45.0",
+    "pinia": "^2.1.0",
+    "pinia-plugin-persistedstate": "^4.7.1",
+    "sql-formatter": "^12.0.0",
+    "vue": "^3.4.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/cli": "^2.0.0",
+    "@types/node": "^20.10.0",
+    "@vitejs/plugin-vue": "^5.0.0",
+    "typescript": "^5.3.0",
+    "vite": "^5.0.0",
+    "vue-tsc": "^1.8.0"
+  }
+}
