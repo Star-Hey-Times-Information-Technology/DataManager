@@ -869,7 +869,7 @@ onUnmounted(() => {
   transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: visible;
   flex-shrink: 0;
-  min-width: 420px;
+  min-width: 0;
   width: 0;
 }
 

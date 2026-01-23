@@ -33,7 +33,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 
 const connectionStore = useConnectionStore()
 const aiChatStore = useAiChatStore()
-const isCollapsed = ref(false)
+const isCollapsed = ref(true)
 
 // 应用启动时加载保存的连接配置和AI设置
 onMounted(async () => {

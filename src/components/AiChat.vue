@@ -24,7 +24,7 @@
           @click="store.toggleHistory()"
           :title="store.isHistoryOpen ? '收起历史' : '展开历史'"
         >
-          <component :is="store.isHistoryOpen ? ChevronLeftIcon : ChevronRightIcon" :size="16" />
+          <component :is="store.isHistoryOpen ? ChevronRightIcon : ChevronLeftIcon" :size="16" />
         </button>
 
         <!-- 消息列表 -->
