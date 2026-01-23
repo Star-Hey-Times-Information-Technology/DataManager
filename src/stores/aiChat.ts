@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { AiConversation, AiMessage, AiSettings } from '@/types/ai'
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 
 const MAX_CONVERSATIONS = 100
 
@@ -22,6 +23,23 @@ export const useAiChatStore = defineStore('aiChat', () => {
   const settings = ref<AiSettings>({ ...defaultSettings })
   const isLoading = ref(false)
   const currentStreamingId = ref<string | null>(null)
+  const isSidebarOpen = ref(false)
+  const isHistoryOpen = ref(false)
+
+  // 当前数据库上下文
+  const currentConnectionId = ref<string | null>(null)
+  const currentDatabaseName = ref<string | null>(null)
+
+  // 过滤当前数据库的对话
+  const filteredConversations = computed(() => {
+    if (!currentConnectionId.value || !currentDatabaseName.value) {
+      return conversations.value
+    }
+    return conversations.value.filter(c =>
+      c.connectionId === currentConnectionId.value &&
+      c.databaseName === currentDatabaseName.value
+    )
+  })
 
   const activeConversation = computed(() => {
     if (!activeConversationId.value) return null
@@ -34,15 +52,18 @@ export const useAiChatStore = defineStore('aiChat', () => {
 
   async function loadFromStorage() {
     try {
-      const storedConversations = await invoke('load_ai_conversations')
+      const storedConversations = await invoke('get_ai_conversations')
       if (storedConversations && Array.isArray(storedConversations)) {
         conversations.value = storedConversations as AiConversation[]
+        console.log('AI conversations loaded:', conversations.value.length)
       }
 
       const storedSettings = await invoke('get_ai_settings')
+      console.log('AI settings loaded:', storedSettings)
       if (storedSettings && typeof storedSettings === 'object') {
         settings.value = { ...defaultSettings, ...storedSettings }
       }
+      console.log('Current AI settings:', settings.value)
     } catch (error) {
       console.error('Failed to load AI data:', error)
     }
@@ -50,8 +71,10 @@ export const useAiChatStore = defineStore('aiChat', () => {
 
   async function saveToStorage() {
     try {
-      await invoke('store_ai_conversations', { conversations: conversations.value })
+      console.log('Saving AI settings:', settings.value)
       await invoke('store_ai_settings', { settings: settings.value })
+      console.log('AI settings saved successfully')
+      await invoke('store_ai_conversations', { conversations: conversations.value })
     } catch (error) {
       console.error('Failed to save AI data:', error)
     }
@@ -66,7 +89,9 @@ export const useAiChatStore = defineStore('aiChat', () => {
       title: title || '新对话',
       messages: [],
       createdAt: now,
-      updatedAt: now
+      updatedAt: now,
+      connectionId: currentConnectionId.value || undefined,
+      databaseName: currentDatabaseName.value || undefined
     }
 
     conversations.value.unshift(conversation)
@@ -155,6 +180,44 @@ export const useAiChatStore = defineStore('aiChat', () => {
     await saveToStorage()
   }
 
+  function toggleSidebar() {
+    isSidebarOpen.value = !isSidebarOpen.value
+  }
+
+  function toggleHistory() {
+    isHistoryOpen.value = !isHistoryOpen.value
+  }
+
+  /**
+   * 切换数据库上下文 - 当切换数据库时调用
+   */
+  function switchDatabaseContext(connectionId: string | null, databaseName: string | null) {
+    // 如果上下文没变，不做任何操作
+    if (currentConnectionId.value === connectionId && currentDatabaseName.value === databaseName) {
+      return
+    }
+
+    currentConnectionId.value = connectionId
+    currentDatabaseName.value = databaseName
+
+    // 如果没有连接或数据库，清空激活的对话
+    if (!connectionId || !databaseName) {
+      activeConversationId.value = null
+      return
+    }
+
+    // 查找当前数据库的对话
+    const dbConversations = filteredConversations.value
+
+    if (dbConversations.length > 0) {
+      // 切换到该数据库最后活跃的对话
+      activeConversationId.value = dbConversations[0].id
+    } else {
+      // 该数据库没有对话，创建新对话
+      createConversation()
+    }
+  }
+
   async function testConnection(customSettings?: AiSettings): Promise<{ success: boolean; error?: string }> {
     try {
       const settingsToUse = customSettings || settings.value
@@ -165,6 +228,9 @@ export const useAiChatStore = defineStore('aiChat', () => {
     }
   }
 
+
+  // ... (existing code)
+
   async function sendMessage(content: string, schemaContext?: string): Promise<string | null> {
     isLoading.value = true
 
@@ -172,6 +238,12 @@ export const useAiChatStore = defineStore('aiChat', () => {
       role: 'user',
       content
     })
+
+    // 自动重命名对话：如果是默认标题 '新对话'，则使用用户第一条消息作为标题
+    if (activeConversation.value && activeConversation.value.title === '新对话') {
+      const newTitle = getConversationTitle(content)
+      renameConversation(activeConversation.value.id, newTitle)
+    }
 
     if (!messageId) {
       isLoading.value = false
@@ -191,7 +263,17 @@ export const useAiChatStore = defineStore('aiChat', () => {
 
     currentStreamingId.value = aiMessageId
 
+    // Setup listener before sending request
+    let unlisten: (() => void) | null = null;
+
     try {
+      unlisten = await listen<string>('ai-response', (event) => {
+        updateMessage(aiMessageId, {
+          content: (activeConversation.value?.messages.find(m => m.id === aiMessageId)?.content || '') + event.payload,
+          isStreaming: true
+        })
+      });
+
       const response = await invoke('ai_chat', {
         message: content,
         conversationId: activeConversationId.value,
@@ -199,8 +281,9 @@ export const useAiChatStore = defineStore('aiChat', () => {
         settings: settings.value
       }) as string
 
+      // Final update to ensure everything is captured and formatting is correct
       updateMessage(aiMessageId, {
-        content: response,
+        content: response, // Use the full response returned by the backend as the source of truth
         isStreaming: false,
         sqlCode: extractSqlFromMarkdown(response)
       })
@@ -210,12 +293,15 @@ export const useAiChatStore = defineStore('aiChat', () => {
       console.error('Failed to send message:', error)
 
       updateMessage(aiMessageId, {
-        content: '抱歉，发生了错误。请检查 API 配置后重试。',
+        content: activeConversation.value?.messages.find(m => m.id === aiMessageId)?.content || '抱歉，发生了错误。请检查 API 配置后重试。',
         isStreaming: false
       })
 
       return null
     } finally {
+      if (unlisten) {
+        unlisten();
+      }
       isLoading.value = false
       currentStreamingId.value = null
     }
@@ -247,18 +333,27 @@ export const useAiChatStore = defineStore('aiChat', () => {
 
   function getConversationTitle(firstMessage: string): string {
     const maxLength = 30
-    const title = firstMessage.replace(/[#*`]/g, '').trim()
+    // 移除 markdown 符号，将换行和多余空格替换为单个空格
+    const title = firstMessage.replace(/[#*`]/g, '').replace(/\s+/g, ' ').trim()
     return title.length > maxLength ? title.substring(0, maxLength) + '...' : title
   }
 
   return {
     conversations,
+    filteredConversations,
     activeConversationId,
     activeConversation,
     activeMessages,
     settings,
     isLoading,
     currentStreamingId,
+    isSidebarOpen,
+    isHistoryOpen,
+    currentConnectionId,
+    currentDatabaseName,
+    toggleSidebar,
+    toggleHistory,
+    switchDatabaseContext,
     loadFromStorage,
     createConversation,
     deleteConversation,

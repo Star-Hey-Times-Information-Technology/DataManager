@@ -22,7 +22,9 @@ pub struct AiMessage {
     pub role: String,
     pub content: String,
     pub timestamp: u64,
+    #[serde(alias = "sqlCode")]
     pub sql_code: Option<String>,
+    #[serde(alias = "isStreaming")]
     pub is_streaming: Option<bool>,
 }
 
@@ -32,14 +34,22 @@ pub struct AiConversation {
     pub id: String,
     pub title: String,
     pub messages: Vec<AiMessage>,
+    #[serde(alias = "createdAt")]
     pub created_at: u64,
+    #[serde(alias = "updatedAt")]
     pub updated_at: u64,
+    #[serde(alias = "databaseContext")]
     pub database_context: Option<String>,
+    #[serde(alias = "connectionId")]
+    pub connection_id: Option<String>,
+    #[serde(alias = "databaseName")]
+    pub database_name: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct AiConversationsStore {
+    #[serde(alias = "activeConversationId")]
     pub active_conversation_id: Option<String>,
     pub conversations: Vec<AiConversation>,
 }
@@ -79,16 +89,27 @@ pub fn load_ai_settings() -> Result<AiSettings, String> {
 
 pub fn save_ai_settings(settings: &AiSettings) -> Result<(), String> {
     let path = get_app_data_dir().join(AI_SETTINGS_FILE);
+    log::info!("Saving AI settings to: {:?}", path);
+
     let content =
         serde_json::to_string_pretty(settings).map_err(|e| format!("序列化 AI 设置失败: {}", e))?;
 
-    fs::write(&path, content).map_err(|e| format!("写入 AI 设置失败: {}", e))
+    log::info!("AI settings content: {}", content);
+
+    fs::write(&path, content).map_err(|e| format!("写入 AI 设置失败: {}", e))?;
+
+    log::info!("AI settings saved successfully");
+    Ok(())
 }
 
 pub fn load_ai_conversations() -> Result<AiConversationsStore, String> {
     let path = get_app_data_dir().join(AI_CONVERSATIONS_FILE);
 
     if !path.exists() {
+        println!(
+            "[AI Store] No conversations file found at {}",
+            path.display()
+        );
         return Ok(AiConversationsStore {
             active_conversation_id: None,
             conversations: Vec::new(),
@@ -96,22 +117,79 @@ pub fn load_ai_conversations() -> Result<AiConversationsStore, String> {
     }
 
     let content = fs::read_to_string(&path).map_err(|e| format!("读取对话历史失败: {}", e))?;
+    println!(
+        "[AI Store] Loaded {} bytes from {}",
+        content.len(),
+        path.display()
+    );
 
-    serde_json::from_str(&content).map_err(|e| format!("解析对话历史失败: {}", e))
+    match serde_json::from_str::<AiConversationsStore>(&content) {
+        Ok(store) => {
+            println!(
+                "[AI Store] Loaded {} conversations",
+                store.conversations.len()
+            );
+            let mut total_messages = 0;
+            for conv in &store.conversations {
+                total_messages += conv.messages.len();
+            }
+            println!("[AI Store] Total messages: {}", total_messages);
+            Ok(store)
+        }
+        Err(e) => {
+            println!(
+                "[AI Store] Parse error: {}. Creating backup and starting fresh.",
+                e
+            );
+            let backup_path = path.with_extension(".bak");
+            let _ = fs::rename(&path, &backup_path);
+            println!(
+                "[AI Store] Backed up corrupted file to {}",
+                backup_path.display()
+            );
+            Ok(AiConversationsStore {
+                active_conversation_id: None,
+                conversations: Vec::new(),
+            })
+        }
+    }
 }
 
 pub fn save_ai_conversations(conversations: &[AiConversation]) -> Result<(), String> {
     let path = get_app_data_dir().join(AI_CONVERSATIONS_FILE);
+
+    println!(
+        "[AI Store] Saving {} conversations to {}",
+        conversations.len(),
+        path.display()
+    );
 
     let store = AiConversationsStore {
         active_conversation_id: None,
         conversations: conversations.to_vec(),
     };
 
-    let content =
-        serde_json::to_string_pretty(&store).map_err(|e| format!("序列化对话历史失败: {}", e))?;
+    let mut total_messages = 0;
+    for conv in &store.conversations {
+        total_messages += conv.messages.len();
+        println!(
+            "[AI Store]   - {}: {} messages",
+            conv.title,
+            conv.messages.len()
+        );
+    }
+    println!("[AI Store] Total messages: {}", total_messages);
 
-    fs::write(&path, content).map_err(|e| format!("写入对话历史失败: {}", e))
+    match serde_json::to_string(&store) {
+        Ok(content) => {
+            println!("[AI Store] Serialized size: {} bytes", content.len());
+            fs::write(&path, content).map_err(|e| format!("写入对话历史失败: {}", e))
+        }
+        Err(e) => {
+            println!("[AI Store] Serialize error: {}", e);
+            Err(format!("序列化对话历史失败: {}", e))
+        }
+    }
 }
 
 pub fn load_app_settings() -> Result<serde_json::Value, String> {

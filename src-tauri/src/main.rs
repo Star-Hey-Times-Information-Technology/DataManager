@@ -460,6 +460,10 @@ async fn get_ai_settings() -> Result<AiSettings, String> {
 
 #[tauri::command]
 async fn store_ai_settings(settings: AiSettings) -> Result<bool, String> {
+    log::info!(
+        "store_ai_settings called with apiKey length: {}",
+        settings.api_key.len()
+    );
     ai_store::save_ai_settings(&settings)?;
     Ok(true)
 }
@@ -496,7 +500,7 @@ async fn test_ai_connection(settings: AiSettings) -> Result<bool, String> {
         content: "Hello".to_string(),
     }];
 
-    match ai_service.chat(&settings, &test_messages).await {
+    match ai_service.chat(None, &settings, &test_messages).await {
         Ok(_) => Ok(true),
         Err(e) => Err(e),
     }
@@ -506,10 +510,43 @@ async fn test_ai_connection(settings: AiSettings) -> Result<bool, String> {
 // AI 对话命令
 // ============================================================================
 
+fn remove_think_tags(text: &str) -> String {
+    let mut result = String::new();
+    let mut current_pos = 0;
+
+    while let Some(start) = text[current_pos..].find("<think>") {
+        let abs_start = current_pos + start;
+        result.push_str(&text[current_pos..abs_start]);
+
+        if let Some(end) = text[abs_start..].find("</think>") {
+            let abs_end = abs_start + end + 8; // 8 is len of "</think>"
+            current_pos = abs_end;
+        } else {
+            // Tag opened but not closed. Skip the tag marker but keep content?
+            // Or assume the rest is all thought?
+            // Let's just remove the tag marker and keep the rest to be safe,
+            // or maybe the user wants to hide incomplete thoughts too.
+            // Safe bet: remove the tag marker, treat rest as content if no closer.
+            // Realistically, we prefer to hide it if it's a thought.
+            // But let's simple skip the <think> and look for next.
+            // Actually simplest is: if no end tag, assume rest is thought?
+            // Let's just break and append nothing more? No, that loses real content.
+            // Let's append everything from after <think> if we can't find end?
+            // No, standard is find pair. If no pair, ignore start tag.
+            result.push_str(&text[abs_start..abs_start + 7]); // Push <think> back
+            current_pos = abs_start + 7;
+        }
+    }
+
+    result.push_str(&text[current_pos..]);
+    result
+}
+
 #[tauri::command]
 async fn ai_chat(
+    window: tauri::Window,
     message: String,
-    _conversation_id: Option<String>,
+    conversation_id: Option<String>,
     schema_context: String,
     settings: AiSettings,
 ) -> Result<String, String> {
@@ -525,15 +562,39 @@ async fn ai_chat(
         });
     }
 
+    // Add conversation history
+    if let Some(cid) = conversation_id {
+        if let Ok(store) = ai_store::load_ai_conversations() {
+            if let Some(conv) = store.conversations.iter().find(|c| c.id == cid) {
+                // Limit to last 20 messages to preserve context window
+                let history_limit = 20;
+                let start_index = if conv.messages.len() > history_limit {
+                    conv.messages.len() - history_limit
+                } else {
+                    0
+                };
+
+                for msg in &conv.messages[start_index..] {
+                    // Skip messages with empty content after filtering
+                    let clean_content = remove_think_tags(&msg.content);
+                    if !clean_content.trim().is_empty() {
+                        messages.push(ai_service::Message {
+                            role: msg.role.clone(),
+                            content: clean_content,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
     messages.push(ai_service::Message {
         role: "user".to_string(),
         content: message,
     });
 
-    // 如果有 conversation_id，这里未来可以加载历史消息上下文
-    // 目前暂时只发送当前消息和 system prompt
-
-    let response = ai_service.chat(&settings, &messages).await?;
+    // Pass the window to enable streaming
+    let response = ai_service.chat(Some(window), &settings, &messages).await?;
 
     Ok(response)
 }

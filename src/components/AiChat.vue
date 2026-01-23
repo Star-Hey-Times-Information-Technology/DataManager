@@ -2,36 +2,29 @@
   <div class="ai-chat-container">
     <div class="chat-layout">
       <!-- 历史侧边栏 -->
-      <div class="sidebar-wrapper" :style="{ width: sidebarCollapsed ? '0px' : '240px' }">
+      <div class="sidebar-wrapper" :style="{ width: !store.isHistoryOpen ? '0px' : '260px' }">
         <AiChatSidebar
-          :conversations="store.conversations"
+          :conversations="store.filteredConversations"
           :active-id="store.activeConversationId"
           @select="handleSelectConversation"
           @create="handleCreateConversation"
           @delete="handleDeleteConversation"
           @rename="handleRenameConversation"
-          @collapse="sidebarCollapsed = true"
+          @collapse="store.isHistoryOpen = false"
         />
       </div>
 
       <!-- 主对话区域 -->
-      <div class="chat-main" :style="{ marginLeft: sidebarCollapsed ? '0' : '0' }">
+      <div class="chat-main">
+        <!-- 侧边栏切换按钮 -->
         <!-- 侧边栏切换按钮 -->
         <button
-          v-if="!sidebarCollapsed"
           class="sidebar-toggle"
-          @click="sidebarCollapsed = true"
-          title="收起历史"
+          :class="{ collapsed: !store.isHistoryOpen }"
+          @click="store.toggleHistory()"
+          :title="store.isHistoryOpen ? '收起历史' : '展开历史'"
         >
-          <ChevronLeftIcon :size="16" />
-        </button>
-        <button
-          v-else
-          class="sidebar-toggle collapsed"
-          @click="sidebarCollapsed = false"
-          title="展开历史"
-        >
-          <ChevronRightIcon :size="16" />
+          <component :is="store.isHistoryOpen ? ChevronLeftIcon : ChevronRightIcon" :size="16" />
         </button>
 
         <!-- 消息列表 -->
@@ -90,7 +83,6 @@
             :disabled="store.isLoading"
             :loading="store.isLoading"
             @send="handleSendMessage"
-            @keydown="handleKeydown"
           />
         </div>
       </div>
@@ -120,56 +112,107 @@ const connectionStore = useConnectionStore()
 
 const inputMessage = ref('')
 const messagesContainerRef = ref<HTMLElement>()
-const sidebarCollapsed = ref(false)
 
-async function handleSendMessage() {
-  const message = inputMessage.value.trim()
-  if (!message || store.isLoading) return
+  async function handleSendMessage() {
+    const message = inputMessage.value.trim()
+    if (!message || store.isLoading) return
 
-  if (!store.settings.apiKey) {
-    ElMessage.warning('请先在设置中配置 AI API Key')
-    return
-  }
-
-  inputMessage.value = ''
-  await store.sendMessage(message, await getSchemaContext())
-  
-  await nextTick()
-  scrollToBottom()
-}
-
-async function getSchemaContext(): Promise<string> {
-  if (!store.settings.autoInjectSchema) return ''
-
-  const connectionId = connectionStore.activeConnectionId
-  const database = connectionStore.currentDatabase
-
-  if (!connectionId || !database) {
-    return ''
-  }
-
-  try {
-    const tables = await connectionStore.loadTables(connectionId, database)
-    let context = `当前数据库: ${database}\n\n可用表:\n`
-
-    for (const table of tables) {
-      const columns = await connectionStore.loadColumns(connectionId, database, table.name)
-      
-      context += `\n${table.name}${table.comment ? ` (${table.comment})` : ''}:\n`
-      
-      for (const col of columns) {
-        const pk = col.is_primary ? ' (主键)' : ''
-        const nullable = col.nullable ? '' : ' NOT NULL'
-        context += `  - ${col.name} ${col.col_type}${pk}${nullable}\n`
-      }
+    if (!store.settings.apiKey) {
+      ElMessage.warning('请先在设置中配置 AI API Key')
+      return
     }
 
-    return context
-  } catch (error) {
-    console.error('Failed to load schema context:', error)
-    return ''
+    inputMessage.value = ''
+    // 传入消息内容以提取引用的表
+    await store.sendMessage(message, await getSchemaContext(message))
+    
+    await nextTick()
+    scrollToBottom()
   }
-}
+
+  async function getSchemaContext(message: string): Promise<string> {
+    if (!store.settings.autoInjectSchema) return ''
+
+    const connectionId = connectionStore.activeConnectionId
+    const database = connectionStore.currentDatabase
+
+    if (!connectionId || !database) {
+      return ''
+    }
+
+    try {
+      // 1. 确保表列表已加载
+      await connectionStore.loadTablesAndViews(connectionId, database)
+      const allTables = connectionStore.tableList || []
+
+      // 2. 提取消息中 @ 的表名
+      // 匹配 @后跟随非空白字符、标点符号的字符串
+      // 注意：这里简单的正则可能包含尾部标点，后续通过匹配 table.name 来过滤
+      const mentions = new Set<string>()
+      const regex = /@([^\s.,;?!'"，。；？！]+)/g
+      let match
+      while ((match = regex.exec(message)) !== null) {
+        mentions.add(match[1])
+      }
+
+      const tablesToDetail: typeof allTables = []
+      const tablesToSummary: typeof allTables = []
+
+      // 3. 分类表：需要详情的 vs 仅列出名字的
+      if (mentions.size > 0) {
+        // 如果用户明确引用了表，只获取被引用表的详情
+        for (const table of allTables) {
+          if (mentions.has(table.name)) {
+            tablesToDetail.push(table)
+          } else {
+            tablesToSummary.push(table)
+          }
+        }
+      } else {
+        // 如果没有引用，使用启发式策略
+        // 表数量少于 10 个，提供全部详情
+        if (allTables.length <= 10) {
+          tablesToDetail.push(...allTables)
+        } else {
+          // 否则只提供表名列表，节省 Token 并提高速度
+          tablesToSummary.push(...allTables)
+        }
+      }
+
+      let context = `当前数据库: ${database}\n`
+
+      // 4. 构建详情部分 (带字段信息)
+      if (tablesToDetail.length > 0) {
+        context += `\n重点关注的表结构:\n`
+        for (const table of tablesToDetail) {
+          // 加载列信息
+          const columns = await connectionStore.loadTableColumns(table.name)
+          
+          context += `\n表名: ${table.name}${table.comment ? ` (${table.comment})` : ''}\n`
+          context += `字段:\n`
+          
+          for (const col of columns) {
+            const pk = col.isPrimary ? ' [PK]' : ''
+            const nullable = col.nullable ? '' : ' NOT NULL'
+            const comment = col.comment ? ` -- ${col.comment}` : ''
+            context += `  - ${col.name} (${col.type})${pk}${nullable}${comment}\n`
+          }
+        }
+      }
+
+      // 5. 构建摘要部分 (仅表名)
+      if (tablesToSummary.length > 0) {
+        context += `\n其它可用表 (仅列名): `
+        context += tablesToSummary.map(t => t.name).join(', ')
+        context += `\n`
+      }
+
+      return context
+    } catch (error) {
+      console.error('Failed to load schema context:', error)
+      return ''
+    }
+  }
 
 function handleInsertSql(sql: string) {
   connectionStore.activeSql = sql
@@ -215,12 +258,6 @@ function sendSuggestion(suggestion: string) {
   handleSendMessage()
 }
 
-function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault()
-    handleSendMessage()
-  }
-}
 
 function scrollToBottom() {
   if (messagesContainerRef.value) {
@@ -252,13 +289,43 @@ watch(() => store.activeMessages.length, () => {
   nextTick(() => scrollToBottom())
 })
 
+// 监听流式消息内容变化，持续滚动到底部
+watch(
+  () => {
+    // 获取当前正在流式传输的消息内容
+    const messages = store.activeMessages
+    if (messages.length === 0) return ''
+    const lastMessage = messages[messages.length - 1]
+    // 只有当最后一条消息是 AI 且正在流式传输时才触发
+    if (lastMessage.role === 'assistant' && lastMessage.isStreaming) {
+      return lastMessage.content
+    }
+    return ''
+  },
+  () => {
+    // 内容变化时滚动到底部
+    nextTick(() => scrollToBottom())
+  },
+  { flush: 'post' }
+)
+
 onMounted(async () => {
   await store.loadFromStorage()
   
-  if (store.conversations.length === 0) {
-    store.createConversation()
-  }
+  // 初始化数据库上下文
+  store.switchDatabaseContext(
+    connectionStore.activeConnectionId,
+    connectionStore.currentDatabase
+  )
 })
+
+// 监听数据库切换
+watch(
+  () => [connectionStore.activeConnectionId, connectionStore.currentDatabase],
+  ([connectionId, database]) => {
+    store.switchDatabaseContext(connectionId, database)
+  }
+)
 </script>
 
 <style scoped>
@@ -266,7 +333,8 @@ onMounted(async () => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background-color: var(--bg-primary);
+  background-color: #F8FAFC; /* Slate 50 */
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 .chat-layout {
@@ -277,11 +345,12 @@ onMounted(async () => {
 }
 
 .sidebar-wrapper {
-  width: 240px;
+  width: 260px; /* Slightly wider for better readability */
   flex-shrink: 0;
   overflow: hidden;
-  transition: width 0.3s ease;
-  border-right: 1px solid var(--divider-color);
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border-right: 1px solid #E2E8F0; /* Slate 200 */
+  background-color: #FFFFFF;
 }
 
 .chat-main {
@@ -289,43 +358,47 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   position: relative;
-  min-width: 0;
+  min-width: 0; /* 防止 flex item 溢出 */
+  background-color: #F8FAFC;
 }
 
 .sidebar-toggle {
   position: absolute;
-  top: 12px;
-  left: 12px;
+  top: 16px;
+  left: 16px;
   z-index: 10;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-small);
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px; /* Smooth rounded corners */
   cursor: pointer;
-  color: var(--text-secondary);
-  transition: all 0.2s;
+  color: #64748B; /* Slate 500 */
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .sidebar-toggle:hover {
-  background-color: var(--bg-tertiary);
-  color: var(--text-primary);
+  background-color: #F1F5F9; /* Slate 100 */
+  color: #0F172A; /* Slate 900 */
+  border-color: #CBD5E1; /* Slate 300 */
 }
 
 .sidebar-toggle.collapsed {
-  left: 12px;
+  left: 16px;
 }
 
 .messages-container {
   flex: 1;
-  overflow-y: auto;
+  overflow: auto; /* Allow both X and Y scrolling */
   padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 24px;
+  scroll-behavior: smooth;
 }
 
 .welcome-message {
@@ -339,28 +412,32 @@ onMounted(async () => {
 }
 
 .welcome-icon {
-  width: 80px;
-  height: 80px;
+  width: 64px;
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, var(--color-primary), #8b5cf6);
-  border-radius: 50%;
+  background: linear-gradient(135deg, #2563EB, #4F46E5); /* Professional Blue-Indigo */
+  border-radius: 16px;
   margin-bottom: 24px;
   color: white;
+  box-shadow: 0 10px 15px -3px rgba(37, 99, 235, 0.2);
 }
 
 .welcome-message h2 {
   margin: 0 0 12px 0;
   font-size: 24px;
   font-weight: 600;
-  color: var(--text-primary);
+  color: #0F172A; /* Slate 900 */
+  letter-spacing: -0.025em;
 }
 
 .welcome-message p {
-  margin: 0 0 32px 0;
-  color: var(--text-secondary);
-  max-width: 400px;
+  margin: 0 0 40px 0;
+  color: #64748B; /* Slate 500 */
+  max-width: 480px;
+  font-size: 15px;
+  line-height: 1.6;
 }
 
 .suggestions {
@@ -368,33 +445,41 @@ onMounted(async () => {
   flex-direction: column;
   gap: 12px;
   width: 100%;
-  max-width: 320px;
+  max-width: 1000px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
 }
 
 .suggestion-item {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 14px 16px;
-  background-color: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-medium);
+  padding: 16px 20px;
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
   cursor: pointer;
-  transition: all 0.2s;
-  color: var(--text-primary);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  color: #334155; /* Slate 700 */
   font-size: 14px;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .suggestion-item:hover {
-  background-color: var(--bg-tertiary);
-  border-color: var(--color-primary);
-  transform: translateX(4px);
+  border-color: #2563EB;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  color: #2563EB;
 }
 
 .messages-list {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
+  padding-bottom: 24px;
+  min-width: 100%;
+  width: fit-content;
 }
 
 .loading-indicator {
@@ -405,16 +490,18 @@ onMounted(async () => {
 
 .typing-indicator {
   display: flex;
-  gap: 4px;
+  gap: 6px;
   padding: 12px 16px;
-  background-color: var(--bg-secondary);
-  border-radius: var(--radius-medium);
+  background-color: #FFFFFF;
+  border-radius: 12px 12px 12px 0;
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .typing-indicator span {
-  width: 8px;
-  height: 8px;
-  background-color: var(--text-tertiary);
+  width: 6px;
+  height: 6px;
+  background-color: #94A3B8; /* Slate 400 */
   border-radius: 50%;
   animation: typing 1.4s infinite ease-in-out;
 }
@@ -443,8 +530,10 @@ onMounted(async () => {
 }
 
 .input-area {
-  padding: 16px;
-  border-top: 1px solid var(--divider-color);
-  background-color: var(--bg-secondary);
+  padding: 12px 16px; /* Reduced vertical padding further */
+  border-top: 1px solid #E2E8F0;
+  background-color: #FFFFFF;
+  z-index: 100;
+  position: relative;
 }
 </style>

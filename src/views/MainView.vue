@@ -101,16 +101,6 @@
                 <QueryHistory />
               </el-tab-pane>
               
-              <el-tab-pane name="ai">
-                <template #label>
-                  <div class="tab-label">
-                    <el-icon><SparklesIcon :size="16" /></el-icon>
-                    <span>AI 助手</span>
-                  </div>
-                </template>
-                <AiChat />
-              </el-tab-pane>
-              
               <el-tab-pane name="messages">
                 <template #label>
                   <div class="tab-label">
@@ -152,6 +142,29 @@
           </div>
         </div>
       </el-container>
+
+      <!-- 右侧 AI 助手侧边栏 -->
+      <div 
+        class="ai-sidebar-panel" 
+        :style="{ width: aiStore.isSidebarOpen ? aiSidebarWidth + 'px' : '0' }"
+        :class="{ open: aiStore.isSidebarOpen }"
+      >
+        <div class="resize-handle-vertical" @mousedown="startAiResize"></div>
+        <div class="ai-panel-content">
+          <div class="ai-header">
+            <span class="ai-title">
+              <el-icon><SparklesIcon :size="16" /></el-icon>
+              AI 智能助手
+            </span>
+            <el-button text class="close-btn" @click="aiStore.toggleSidebar">
+              <el-icon><XIcon :size="16" /></el-icon>
+            </el-button>
+          </div>
+          <div class="ai-body">
+            <AiChat />
+          </div>
+        </div>
+      </div>
     </el-container>
     
     <div v-else class="welcome-screen">
@@ -173,10 +186,13 @@ import SqlEditor from '../components/SqlEditor.vue'
 import ResultsPanel from '../components/ResultsPanel.vue'
 import QueryHistory from '../components/QueryHistory.vue'
 import AiChat from '../components/AiChat.vue'
+import { useAiChatStore } from '@/stores/aiChat'
 
 const store = useConnectionStore()
+const aiStore = useAiChatStore()
 const activeConsoleTab = ref('editor')
 const isDbExplorerCollapsed = ref(false)
+const aiSidebarWidth = ref(400)
 
 const activeConnectionId = computed(() => store.activeConnectionId)
 const openedTabs = computed(() => store.openedTabs)
@@ -269,6 +285,45 @@ function stopResize() {
   document.body.style.userSelect = ''
 }
 
+// ============================================================================
+// AI 侧边栏调整大小
+// ============================================================================
+
+const isAiResizing = ref(false)
+const MAX_AI_WIDTH = 1200
+const MIN_AI_WIDTH = 300
+
+function startAiResize() {
+  isAiResizing.value = true
+  document.addEventListener('mousemove', onAiResize)
+  document.addEventListener('mouseup', stopAiResize)
+  document.body.style.cursor = 'col-resize'
+  document.body.style.userSelect = 'none'
+}
+
+function onAiResize(e: MouseEvent) {
+  if (!isAiResizing.value) return
+  const container = document.querySelector('.editor-container')
+  if (!container) return
+  
+  const containerRect = container.getBoundingClientRect()
+  // 计算新宽度：容器右侧 - 鼠标X位置
+  let newWidth = containerRect.right - e.clientX
+  
+  if (newWidth < MIN_AI_WIDTH) newWidth = MIN_AI_WIDTH
+  if (newWidth > MAX_AI_WIDTH) newWidth = MAX_AI_WIDTH
+  
+  aiSidebarWidth.value = newWidth
+}
+
+function stopAiResize() {
+  isAiResizing.value = false
+  document.removeEventListener('mousemove', onAiResize)
+  document.removeEventListener('mouseup', stopAiResize)
+  document.body.style.cursor = ''
+  document.body.style.userSelect = ''
+}
+
 function onWindowResize() {
   initPanelHeights()
 }
@@ -306,9 +361,20 @@ watch(() => store.isExecuting, (executing) => {
 // （红点已通过 store.hasUnreadErrors 绑定，无需额外操作）
 
 // 监听 Tab 切换，进入消息页时清除红点
+// 监听 Tab 切换，进入消息页时清除红点
 watch(activeConsoleTab, (newTab) => {
   if (newTab === 'messages') {
     store.markErrorsAsRead()
+  }
+})
+
+// 监听 AI 历史侧边栏展开，自动调整宽度以防止压缩
+watch(() => aiStore.isHistoryOpen, (isOpen) => {
+  const historyWidth = 260
+  if (isOpen) {
+    aiSidebarWidth.value += historyWidth
+  } else {
+    aiSidebarWidth.value -= historyWidth
   }
 })
 
@@ -338,21 +404,23 @@ onUnmounted(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .editor-container {
   height: 100%;
-  gap: 16px;
+  gap: 0; 
+  /* Removed gap:16px to handle spacing manually for cleaner resize areas */
 }
 
 .database-panel {
   background-color: var(--bg-secondary);
-  border-radius: var(--radius-large);
-  padding: 8px;
+  border-right: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
   transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
+  z-index: 10;
 }
 
 .db-panel-header {
@@ -397,7 +465,6 @@ onUnmounted(() => {
 .results-panel-main {
   padding: 0;
   height: auto;
-  border-radius: var(--radius-large);
   overflow: hidden;
 }
 
@@ -434,12 +501,10 @@ onUnmounted(() => {
 .console-tabs-wrapper {
   height: 100%;
   background-color: var(--bg-secondary);
-  border-radius: var(--radius-large);
-  border: 1px solid var(--border-color);
+  border-top: 1px solid var(--border-color);
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  box-shadow: var(--shadow-md);
 }
 
 .console-tabs {
@@ -583,9 +648,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   background-color: var(--bg-secondary);
-  border-radius: var(--radius-large);
-  border: 1px solid var(--border-color);
-  box-shadow: var(--shadow-md);
+  border-bottom: 1px solid var(--border-color);
   overflow: hidden;
   min-height: 0;
 }
@@ -768,5 +831,123 @@ onUnmounted(() => {
 .close-all-btn:hover {
   color: var(--color-danger);
   background-color: rgba(var(--color-danger-rgb, 244, 63, 94), 0.1) !important;
+}
+.action-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--text-tertiary);
+  border-radius: var(--radius-small);
+  transition: all 0.2s;
+}
+
+.action-btn:hover {
+  background-color: var(--bg-primary);
+  color: var(--color-primary);
+}
+
+.action-btn.active {
+  color: var(--color-primary);
+  background-color: rgba(var(--color-primary-rgb), 0.1);
+}
+
+.divider-vertical {
+  width: 1px;
+  height: 16px;
+  background-color: var(--divider-color);
+  margin: 0 4px;
+}
+
+/* AI Sidebar Styles */
+.ai-sidebar-panel {
+  position: relative;
+  height: 100%;
+  background-color: var(--bg-secondary);
+  border-left: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: row;
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: visible;
+  flex-shrink: 0;
+  min-width: 420px;
+  width: 0;
+}
+
+.ai-sidebar-panel.open {
+  min-width: 420px;
+}
+
+.resize-handle-vertical {
+  position: absolute;
+  left: -4px;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+}
+
+.resize-handle-vertical:hover::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background-color: var(--color-primary);
+  opacity: 0.5;
+}
+
+.ai-panel-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+  width: 100%;
+}
+
+.ai-header {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--divider-color);
+  background-color: var(--bg-tertiary);
+  flex-shrink: 0;
+}
+
+.ai-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-title .el-icon {
+  color: var(--color-primary);
+}
+
+.ai-body {
+  flex: 1;
+  overflow: hidden;
+  background-color: var(--bg-primary);
+  min-width: 0;
+  width: 100%;
+}
+
+.close-btn {
+  padding: 4px;
+  height: auto;
+  color: var(--text-tertiary);
+}
+
+.close-btn:hover {
+  color: var(--text-primary);
 }
 </style>
