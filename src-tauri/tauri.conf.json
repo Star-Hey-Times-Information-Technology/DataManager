@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2.0.0",
-  "productName": "data-management",
+  "productName": "DataHandler",
   "version": "0.1.0",
-  "identifier": "com.datamanagement.app",
+  "identifier": "com.datahandler.app",
   "build": {
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build",
@@ -13,7 +13,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Data Management",
+        "title": "DataHandler",
         "width": 1200,
         "height": 800,
         "minWidth": 800,

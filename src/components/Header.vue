@@ -13,8 +13,19 @@
       <!-- 填充宽度的背景条，但不可交互 -->
       <div class="full-width-bar"></div>
       
+      <!-- AI 助手开关 -->
+      <el-tooltip :content="aiStore.isSidebarOpen ? '收起 AI 助手' : '展开 AI 助手'" placement="bottom">
+        <div 
+          class="ai-toggle-btn"
+          :class="{ active: aiStore.isSidebarOpen }"
+          @click="aiStore.toggleSidebar"
+        >
+          <el-icon><SparklesIcon :size="18" /></el-icon>
+        </div>
+      </el-tooltip>
+      
       <!-- 实际可交互的设置菜单 -->
-      <el-dropdown trigger="click" @command="handleCommand">
+      <el-dropdown trigger="click" @command="handleCommand" placement="bottom-end">
         <div class="settings-action-trigger">
           <el-icon class="settings-icon"><SettingsIcon :size="18" /></el-icon>
         </div>
@@ -47,10 +58,10 @@
         <div class="about-logo">
           <img src="/logo_transparent100.png" alt="Logo" />
         </div>
-        <h3 class="app-name">星赫系列 - 数据管理工具</h3>
+        <h3 class="app-name">DataHandler</h3>
         <p class="app-version">版本号: v0.1.0</p>
-        <p class="app-desc">基于 Tauri + Vue3 的现代化数据库管理专家</p>
-        <div class="copyright">© 2026 星赫时代. All Rights Reserved.</div>
+        <p class="app-desc">基于 Tauri + Vue3 + Rust 的现代化数据库管理专家</p>
+        <div class="copyright">© 2026 星赫时代(上海)信息科技有限公司</div>
       </div>
     </el-dialog>
 
@@ -68,13 +79,16 @@ import {
   Settings as SettingsIcon,
   Link as LinkIcon,
   Link2Off as Link2OffIcon,
-  Info as InfoIcon
+  Info as InfoIcon,
+  Sparkles as SparklesIcon
 } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
+import { useAiChatStore } from '@/stores/aiChat'
 import { ref } from 'vue'
 import SettingsDialog from './SettingsDialog.vue'
 
 const store = useConnectionStore()
+const aiStore = useAiChatStore()
 
 const activeConnectionId = computed(() => store.activeConnectionId)
 const isConnected = computed(() => 
@@ -101,7 +115,7 @@ const handleCommand = (command: string) => {
   height: 100%;
   width: 100%; /* 宽度拉满 */
   padding-left: 24px;
-  padding-right: 0;
+  padding-right: 24px;
   border-bottom: 1px solid var(--border-color);
   background-color: var(--bg-secondary);
 }
@@ -223,6 +237,26 @@ const handleCommand = (command: string) => {
   border-color: var(--color-primary);
 }
 
+.ai-toggle-btn {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 12px;
+  color: var(--text-secondary);
+  border-radius: var(--radius-small);
+  cursor: pointer;
+  z-index: 2;
+  transition: all 0.2s;
+}
+
+.ai-toggle-btn:hover,
+.ai-toggle-btn.active {
+  background-color: var(--bg-tertiary);
+  color: var(--color-primary) !important;
+}
+
 .custom-dropdown {
   border-radius: var(--radius-medium);
   padding: 8px;
@@ -239,16 +273,16 @@ const handleCommand = (command: string) => {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 10px 0;
+  padding: 20px 0;
 }
 
 .about-logo {
-  width: 64px;
-  height: 64px;
-  margin-bottom: 16px;
+  width: 80px;
+  height: 80px;
+  margin-bottom: 20px;
   background-color: var(--bg-primary);
-  border-radius: 12px;
-  padding: 8px;
+  border-radius: 16px;
+  padding: 12px;
   box-shadow: var(--shadow-sm);
 }
 
@@ -259,36 +293,41 @@ const handleCommand = (command: string) => {
 }
 
 .app-name {
-  margin: 0 0 8px 0;
+  margin: 0 0 12px 0;
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-primary);
 }
 
 .app-version {
-  margin: 0 0 12px 0;
+  margin: 0 0 16px 0;
   font-size: 13px;
   color: var(--color-primary);
   font-weight: 600;
   background-color: rgba(var(--color-primary-rgb), 0.1);
-  padding: 2px 8px;
+  padding: 4px 12px;
   border-radius: var(--radius-full);
 }
 
 .app-desc {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-secondary);
   line-height: 1.6;
   margin-bottom: 24px;
+  max-width: 320px;
 }
 
 .copyright {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-tertiary);
 }
 
 :deep(.settings-dropdown-menu) {
   min-width: 120px;
   border-radius: var(--radius-medium);
+}
+
+:global(.el-popper.is-light.settings-dropdown-popper) {
+  margin-right: 16px !important;
 }
 </style>

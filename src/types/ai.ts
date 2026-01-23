@@ -16,6 +16,8 @@ export interface AiConversation {
   createdAt: number
   updatedAt: number
   databaseContext?: string
+  connectionId?: string   // 所属连接 ID
+  databaseName?: string   // 所属数据库名
 }
 
 export interface AiSettings {

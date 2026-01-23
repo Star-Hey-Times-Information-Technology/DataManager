@@ -42,7 +42,7 @@
     
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" @click="handleTest">测试连接</el-button>
+      <el-button type="primary" :loading="loading" @click="handleTest">测试连接</el-button>
       <el-button type="primary" @click="handleSave">保存</el-button>
     </template>
   </el-dialog>
@@ -113,12 +113,17 @@ watch(() => form.value.type, (type) => {
   }
 })
 
+const loading = ref(false)
+
 async function handleTest() {
+  loading.value = true
   try {
-    const result = await invoke('test_connection', { config: form.value })
+    await invoke('test_connection', { config: form.value })
     ElMessage.success('连接成功')
   } catch (error: any) {
     ElMessage.error(`连接失败: ${error}`)
+  } finally {
+    loading.value = false
   }
 }
 
@@ -131,3 +136,82 @@ function handleSave() {
   visible.value = false
 }
 </script>
+
+<style scoped>
+/* 标签样式 - 保持清晰易读 - 微调配色 */
+:deep(.el-form-item__label) {
+  color: #374151 !important; /* Cool gray 700 */
+  font-weight: 600;
+}
+
+/* 输入框容器 - 精致化处理 */
+:deep(.el-input__wrapper) {
+  background-color: #ffffff;
+  box-shadow: 0 0 0 1px #e5e7eb inset !important; /* 默认浅灰色边框 */
+  border-radius: 8px;
+  padding: 4px 11px;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 输入框 Hover - 稍微加深边框 */
+:deep(.el-input__wrapper:hover) {
+  box-shadow: 0 0 0 1px #cfd2d8 inset !important;
+  background-color: #f9fafb;
+}
+
+/* 输入框 Focus - 核心主题蓝 */
+:deep(.el-input__wrapper.is-focus),
+:deep(.el-input__wrapper:focus-within) {
+  box-shadow: 0 0 0 2px var(--color-primary) inset !important; /* 2px 主题色边框 */
+  background-color: #ffffff;
+}
+
+/* 输入内容字体颜色 */
+:deep(.el-input__inner) {
+  color: #111827 !important; /* Cool gray 900 */
+  font-weight: 500;
+  height: 32px;
+}
+
+:deep(.el-input__inner::placeholder) {
+  color: #9ca3af;
+}
+
+/* 下拉选择框样式同步 */
+:deep(.el-select .el-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 2px var(--color-primary) inset !important;
+}
+
+/* Switch 开关样式优化 - 解决看不清的问题 */
+:deep(.el-switch) {
+  --el-switch-on-color: var(--color-primary);
+  height: 24px;
+}
+
+:deep(.el-switch__core) {
+  border: 1px solid #d1d5db; /* 增加边框使其在白色背景更明显 */
+  background-color: #e5e7eb;
+  min-width: 44px;
+  height: 24px;
+  border-radius: 12px;
+}
+
+:deep(.el-switch__core .el-switch__action) {
+  width: 20px;
+  height: 20px;
+  top: 1px;
+  left: 2px;
+  background-color: #ffffff;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+:deep(.el-switch.is-checked .el-switch__core) {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
+}
+
+:deep(.el-switch.is-checked .el-switch__core .el-switch__action) {
+  left: 100%;
+  margin-left: -22px;
+}
+</style>

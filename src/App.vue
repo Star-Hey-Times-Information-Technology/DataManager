@@ -27,14 +27,24 @@ import Sidebar from './components/Sidebar.vue'
 import Header from './components/Header.vue'
 import MainView from './views/MainView.vue'
 import { useConnectionStore } from '@/stores/connection'
+import { useAiChatStore } from '@/stores/aiChat'
 import { ChevronLeft as ChevronLeftIcon, ChevronRight as ChevronRightIcon } from 'lucide-vue-next'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 
 const connectionStore = useConnectionStore()
+const aiChatStore = useAiChatStore()
 const isCollapsed = ref(false)
 
-// 应用启动时加载保存的连接配置
+// 应用启动时加载保存的连接配置和AI设置
 onMounted(async () => {
+  const appWindow = getCurrentWindow()
+  try {
+    await appWindow.ready()
+  } catch (e) {
+    await new Promise(resolve => setTimeout(resolve, 200))
+  }
   await connectionStore.loadSavedConnections()
+  await aiChatStore.loadFromStorage()
 })
 </script>
 

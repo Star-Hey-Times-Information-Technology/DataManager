@@ -510,3 +510,8 @@ body,
   background-color: var(--color-primary) !important;
   border-color: var(--color-primary) !important;
 }
+
+/* 下拉菜单与屏幕右侧保持距离 */
+.settings-dropdown-popper {
+  margin-right: 16px !important;
+}

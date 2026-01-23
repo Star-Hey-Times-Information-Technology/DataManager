@@ -1,7 +1,7 @@
+use log::{debug, error, info};
 use reqwest;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use log::{info, error, debug, warn};
 
 use crate::ai_store::AiSettings;
 
@@ -21,6 +21,7 @@ struct OpenAIChatRequest {
 }
 
 #[derive(Deserialize, Debug)]
+#[allow(dead_code)]
 struct OpenAIChatResponse {
     id: String,
     object: String,
@@ -31,13 +32,16 @@ struct OpenAIChatResponse {
 }
 
 #[derive(Deserialize, Debug)]
+#[allow(dead_code)]
 struct OpenAIChoice {
     index: u32,
-    message: Message,
+    message: Option<Message>, // Made optional for streaming
+    delta: Option<Message>,   // Added for streaming
     finish_reason: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]
+#[allow(dead_code)]
 struct OpenAIUsage {
     prompt_tokens: u32,
     completion_tokens: u32,
@@ -45,11 +49,13 @@ struct OpenAIUsage {
 }
 
 #[derive(Deserialize, Debug)]
+#[allow(dead_code)]
 struct OpenAIErrorResponse {
     error: OpenAIErrorDetail,
 }
 
 #[derive(Deserialize, Debug)]
+#[allow(dead_code)]
 struct OpenAIErrorDetail {
     message: String,
     r#type: Option<String>,
@@ -82,7 +88,7 @@ impl ModelProvider {
             Self::MiniMax => settings
                 .endpoint
                 .clone()
-                .unwrap_or_else(|| "https://api.minimaxi.com/v1/chat/completions".to_string()),
+                .unwrap_or_else(|| "https://api.minimax.chat/v1/chat/completions".to_string()),
             Self::DashScope => settings.endpoint.clone().unwrap_or_else(|| {
                 "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions".to_string()
             }),
@@ -102,7 +108,7 @@ impl ModelProvider {
 
     pub fn get_default_model(&self) -> &str {
         match self {
-            Self::MiniMax => "MiniMax-M2.1",
+            Self::MiniMax => "MiniMax-Text-01",
             Self::DashScope => "qwen-turbo",
             Self::Ernie => "ernie-bot-turbo",
             Self::ChatGLM => "chatglm_turbo",
@@ -111,6 +117,9 @@ impl ModelProvider {
         }
     }
 }
+
+use futures::StreamExt;
+use tauri::{Emitter, Window};
 
 pub struct AiService {
     client: Client,
@@ -125,23 +134,31 @@ impl AiService {
 
     pub async fn chat(
         &self,
+        window: Option<Window>,
         settings: &AiSettings,
         messages: &[Message],
     ) -> Result<String, String> {
         let provider = ModelProvider::from_str(&settings.provider);
-        
-        debug!("AI Chat - Provider: {}, Model: {}, Endpoint: {}", 
-            settings.provider, settings.model, settings.endpoint.clone().unwrap_or_default());
+
+        debug!(
+            "AI Chat - Provider: {}, Model: {}, Endpoint: {}",
+            settings.provider,
+            settings.model,
+            settings.endpoint.clone().unwrap_or_default()
+        );
         debug!("AI Chat - Messages count: {}", messages.len());
 
         match provider {
-            ModelProvider::MiniMax => self.chat_openai_compatible(settings, messages).await,
-            _ => self.chat_openai_compatible(settings, messages).await,
+            _ => {
+                self.chat_openai_compatible(window, settings, messages)
+                    .await
+            }
         }
     }
 
     async fn chat_openai_compatible(
         &self,
+        window: Option<Window>,
         settings: &AiSettings,
         messages: &[Message],
     ) -> Result<String, String> {
@@ -153,85 +170,126 @@ impl AiService {
             settings.model.clone()
         };
 
-        info!("OpenAI Compatible API - Sending request to: {}", endpoint);
-        info!("OpenAI Compatible API - Model: {}", model);
+        info!("Sending request to: {}", endpoint);
+
+        let stream_enabled = window.is_some();
 
         let request_body = OpenAIChatRequest {
             model: model.clone(),
             messages: messages.to_vec(),
             temperature: Some(settings.temperature),
             max_tokens: Some(settings.max_tokens),
-            stream: None,  // 禁用流式
+            stream: Some(stream_enabled),
         };
 
-        debug!("OpenAI Compatible API - Request body: {}", 
-            serde_json::to_string(&request_body).unwrap_or_default());
-
-        let response = self.client
+        let request_builder = self
+            .client
             .post(&endpoint)
             .header("Authorization", format!("Bearer {}", settings.api_key))
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
-            .json(&request_body)
+            .json(&request_body);
+
+        let response = request_builder
             .send()
             .await
-            .map_err(|e| {
-                error!("OpenAI Compatible API - Network error: {}", e);
-                format!("网络请求失败: {}", e)
-            })?;
+            .map_err(|e| format!("Network error: {}", e))?;
 
         let status = response.status();
-        info!("OpenAI Compatible API - Response status: {}", status);
-
-        let response_text = response.text().await
-            .map_err(|e| {
-                error!("OpenAI Compatible API - Failed to read response: {}", e);
-                format!("读取响应失败: {}", e)
-            })?;
-
-        debug!("OpenAI Compatible API - Raw response: {}", response_text);
-
-        // 打印原始响应用于调试
-        println!("[MiniMax API Response] Status: {}, Body: {}", status, response_text);
 
         if !status.is_success() {
-            error!("OpenAI Compatible API - HTTP error: {} - {}", status, response_text);
-            return Err(format!("API 错误 ({}): {}", status, response_text));
+            let error_text = response.text().await.unwrap_or_default();
+            error!(
+                "OpenAI Compatible API - HTTP error: {} - {}",
+                status, error_text
+            );
+            return Err(format!("API 错误 ({}): {}", status, error_text));
         }
 
-        // 尝试解析响应
-        let chat_response: OpenAIChatResponse = match serde_json::from_str(&response_text) {
-            Ok(response) => response,
-            Err(e) => {
-                error!("OpenAI Compatible API - Failed to parse response: {}", e);
-                error!("Raw response: {}", response_text);
-                return Err(format!("解析响应失败: {}\n原始响应: {}", e, response_text));
+        if stream_enabled {
+            if let Some(win) = window {
+                let mut stream = response.bytes_stream();
+                let mut full_response = String::new();
+
+                while let Some(item) = stream.next().await {
+                    match item {
+                        Ok(bytes) => {
+                            let chunk = String::from_utf8_lossy(&bytes);
+                            for line in chunk.lines() {
+                                if line.starts_with("data: ") {
+                                    let data = &line[6..].trim();
+                                    if data == &"[DONE]" {
+                                        continue;
+                                    }
+
+                                    if let Ok(chat_response) =
+                                        serde_json::from_str::<OpenAIChatResponse>(data)
+                                    {
+                                        if let Some(choice) = chat_response.choices.first() {
+                                            let content = if let Some(delta) = &choice.delta {
+                                                delta.content.clone()
+                                            } else if let Some(msg) = &choice.message {
+                                                msg.content.clone()
+                                            } else {
+                                                String::new()
+                                            };
+
+                                            if !content.is_empty() {
+                                                full_response.push_str(&content);
+                                                // Emit event to frontend
+                                                if let Err(e) = win.emit("ai-response", &content) {
+                                                    error!("Failed to emit event: {}", e);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Err(e) => error!("Stream error: {}", e),
+                    }
+                }
+                return Ok(full_response);
             }
-        };
+        }
+
+        // Fallback for non-streaming
+        let chat_response: OpenAIChatResponse = response
+            .json()
+            .await
+            .map_err(|e| format!("Parse error: {}", e))?;
 
         if let Some(choice) = chat_response.choices.first() {
-            info!("OpenAI Compatible API - Success, response length: {}", choice.message.content.len());
-            Ok(choice.message.content.clone())
+            let content = if let Some(msg) = &choice.message {
+                msg.content.clone()
+            } else {
+                String::new()
+            };
+            Ok(content)
         } else {
-            warn!("OpenAI Compatible API - No choices in response");
-            Err("未收到有效响应".to_string())
+            Err("No choices in response".to_string())
         }
     }
 }
 
 pub fn build_system_prompt(schema_context: &str) -> String {
     format!(
-        r#"你是专业的 SQL 生成助手，帮助用户将自然语言转换为 MySQL SQL 查询。
+        r#"你是星赫时代(Star-Hey-Times)数据管理工具的智能助手。你的任务是协助用户进行数据库操作、查询生成和数据分析。
 
-当前数据库信息：
+当前数据库上下文信息：
 {}
 
-请遵循以下规则：
-1. 只返回 SQL 代码，用 ```sql 代码块包裹
-2. 使用标准 MySQL 语法
-3. 如果无法生成有效的 SQL，清楚说明原因而不是生成随机代码
-4. 考虑表之间的关联关系，必要时使用 JOIN
-5. 只返回代码，不要添加额外解释（除非用户明确要求）
+请遵循以下原则：
+0. **语言要求**：你必须始终用中文思考和回复，包括所有的解释、分析和说明。
+1. **优先生成 SQL**：如果用户意图是操作数据库，请务必提供 MySQL 兼容的 SQL 语句。
+2. **格式规范**：所有的 SQL 代码必须用 ```sql 代码块包裹，以便不仅能高亮显示，还能被系统自动提取。
+   例如：
+   ```sql
+   SELECT * FROM users;
+   ```
+3. **解释清晰**：在提供 SQL 语句后，简要解释查询逻辑，特别是复杂的 JOIN 或WHERE 条件。
+4. **安全第一**：如果是 DELETE、DROP 等高危操作，请在回复中提示风险。
+5. **智能建议**：如果用户的请求模糊，可以根据表结构提供合理的推测或建议。
 
 用户请求："#,
         schema_context

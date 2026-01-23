@@ -3,6 +3,29 @@
 version = 4
 
 [[package]]
+name = "DataHandler"
+version = "0.1.0"
+dependencies = [
+ "env_logger",
+ "futures",
+ "lazy_static",
+ "log",
+ "mysql",
+ "reqwest 0.11.27",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-clipboard-manager",
+ "tauri-plugin-dialog",
+ "tauri-plugin-fs",
+ "tauri-plugin-shell",
+ "tauri-plugin-store",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -767,29 +790,6 @@ dependencies = [
  "darling_core 0.21.3",
  "quote",
  "syn 2.0.114",
-]
-
-[[package]]
-name = "data-management"
-version = "0.1.0"
-dependencies = [
- "env_logger",
- "futures",
- "lazy_static",
- "log",
- "mysql",
- "reqwest 0.11.27",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-clipboard-manager",
- "tauri-plugin-dialog",
- "tauri-plugin-fs",
- "tauri-plugin-shell",
- "tauri-plugin-store",
- "tokio",
- "uuid",
 ]
 
 [[package]]

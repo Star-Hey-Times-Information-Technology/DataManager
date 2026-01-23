@@ -122,44 +122,47 @@ function handleRename(id: string) {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background-color: var(--bg-secondary);
+  background-color: #FFFFFF;
 }
 
 .sidebar-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--divider-color);
+  padding: 16px 20px;
+  border-bottom: 1px solid #E2E8F0;
 }
 
 .sidebar-title {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: #0F172A; /* Slate 900 */
 }
 
 .sidebar-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
 }
 
 .add-btn,
 .collapse-btn {
-  padding: 4px;
-  color: var(--text-tertiary);
+  padding: 6px;
+  color: #64748B; /* Slate 500 */
+  border-radius: 6px;
+  transition: all 0.2s;
 }
 
 .add-btn:hover,
 .collapse-btn:hover {
-  color: var(--color-primary);
+  color: #2563EB;
+  background-color: #EFF6FF; /* Blue 50 */
 }
 
 .conversations-list {
   flex: 1;
   overflow-y: auto;
-  padding: 8px;
+  padding: 12px;
 }
 
 .conversation-item {
@@ -167,48 +170,53 @@ function handleRename(id: string) {
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px;
-  border-radius: var(--radius-small);
+  border-radius: 8px;
   cursor: pointer;
-  transition: all 0.2s;
-  margin-bottom: 2px;
+  transition: all 0.2s ease;
+  margin-bottom: 4px;
+  border: 1px solid transparent;
 }
 
 .conversation-item:hover {
-  background-color: var(--bg-tertiary);
+  background-color: #F8FAFC; /* Slate 50 */
+  border-color: #E2E8F0;
 }
 
 .conversation-item.active {
-  background-color: rgba(var(--color-primary-rgb), 0.1);
+  background-color: #EFF6FF; /* Blue 50 */
+  border-color: #BFDBFE; /* Blue 200 */
 }
 
 .conversation-content {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex: 1;
   min-width: 0;
 }
 
 .conversation-icon {
-  color: var(--text-tertiary);
+  color: #94A3B8; /* Slate 400 */
   flex-shrink: 0;
+  transition: color 0.2s;
 }
 
 .conversation-item.active .conversation-icon {
-  color: var(--color-primary);
+  color: #2563EB;
 }
 
 .conversation-title {
   font-size: 13px;
-  color: var(--text-primary);
+  color: #334155; /* Slate 700 */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 500;
 }
 
 .conversation-item.active .conversation-title {
-  color: var(--color-primary);
-  font-weight: 500;
+  color: #1D4ED8; /* Blue 700 */
+  font-weight: 600;
 }
 
 .conversation-actions {
@@ -222,24 +230,30 @@ function handleRename(id: string) {
 
 .action-btn {
   padding: 4px;
-  color: var(--text-tertiary);
+  color: #94A3B8;
 }
 
 .action-btn:hover {
-  color: var(--text-primary);
+  color: #334155;
+  background-color: rgba(0,0,0,0.05);
+  border-radius: 4px;
 }
 
 .empty-state {
-  padding: 32px 16px;
+  padding: 40px 20px;
+  display: flex;
+  justify-content: center;
 }
 
 .sidebar-footer {
-  padding: 12px 16px;
-  border-top: 1px solid var(--divider-color);
+  padding: 12px 20px;
+  border-top: 1px solid #E2E8F0;
+  background-color: #F8FAFC;
 }
 
 .conversation-count {
-  font-size: 11px;
-  color: var(--text-tertiary);
+  font-size: 12px;
+  color: #64748B;
+  text-align: center;
 }
 </style>

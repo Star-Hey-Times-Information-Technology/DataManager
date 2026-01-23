@@ -268,7 +268,8 @@ import { saveToStore, loadFromStore, removeFromStore } from '@/utils/storage'
 
 const store = useConnectionStore()
 const result = computed(() => store.currentResult)
-const isLoading = ref(false)
+const isLocalLoading = ref(false)
+const isLoading = computed(() => isLocalLoading.value || store.isExecuting)
 const selectedRows = ref<Set<any>>(new Set()) // 多选：选中的行集合
 const lastClickedRowIndex = ref<number>(-1) // 用于 Shift 范围选择
 const selectedCell = ref<{ row: any; col: string } | null>(null) // 选中的单元格
@@ -472,7 +473,7 @@ async function refreshData() {
   await clearSavedChanges()
   
   try {
-    isLoading.value = true
+    isLocalLoading.value = true
     await store.executePagedQuery(
       activeTab.value.id,
       currentPage.value,
@@ -485,7 +486,7 @@ async function refreshData() {
     console.error('刷新失败:', error)
     ElMessage.error(`刷新失败: ${error?.message || '未知错误'}`)
   } finally {
-    isLoading.value = false
+    isLocalLoading.value = false
   }
 }
 

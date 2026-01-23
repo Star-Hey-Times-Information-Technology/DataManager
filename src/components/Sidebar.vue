@@ -5,7 +5,7 @@
         <div class="logo-box">
           <DatabaseIcon :size="20" />
         </div>
-        <span v-if="!isCollapsed" class="logo-text">星赫时代</span>
+        <span v-if="!isCollapsed" class="logo-text">DataHandler</span>
       </div>
       <el-button type="primary" class="create-btn" @click="openNewConnectionDialog">
         <el-icon :class="{ 'mr-1': !isCollapsed }"><PlusIcon :size="16" /></el-icon>
@@ -262,9 +262,19 @@ async function handleSaveConnection(config: ConnectionConfig) {
   } else {
     const newId = store.addConnection(config)
     config.id = newId
-    await store.connectToDatabase(config)
-    store.setActiveConnection(newId)
-    ElMessage.success(`已连接到 ${config.name}`)
+    
+    // 显示连接中的 Loading 状态
+    connectingId.value = newId
+    
+    try {
+      await store.connectToDatabase(config)
+      store.setActiveConnection(newId)
+      ElMessage.success(`已连接到 ${config.name}`)
+    } catch (error: any) {
+      // 错误已在 store 中处理，此处只需停止 loading
+    } finally {
+      connectingId.value = null
+    }
   }
 }
 </script>

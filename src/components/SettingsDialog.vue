@@ -9,150 +9,150 @@
     class="settings-dialog-wrapper"
   >
     <div class="settings-container">
-      <el-row :gutter="20">
-        <el-col :span="6">
-          <el-menu
-            v-model="activeTab"
-            class="settings-menu"
-            @select="handleMenuSelect"
-          >
-            <el-menu-item index="ai">
-              <el-icon><SparklesIcon :size="16" /></el-icon>
-              <span>AI 配置</span>
-            </el-menu-item>
-            <el-menu-item index="editor">
-              <el-icon><CodeIcon :size="16" /></el-icon>
-              <span>编辑器</span>
-            </el-menu-item>
-            <el-menu-item index="appearance">
-              <el-icon><PaletteIcon :size="16" /></el-icon>
-              <span>外观</span>
-            </el-menu-item>
-            <el-menu-item index="about">
-              <el-icon><InfoIcon :size="16" /></el-icon>
-              <span>关于</span>
-            </el-menu-item>
-          </el-menu>
-        </el-col>
-        
-        <el-col :span="18">
-          <div class="settings-content">
-            <!-- AI 配置 -->
-            <div v-show="activeTab === 'ai'" class="settings-panel">
-              <h3>AI 模型设置</h3>
-              
-              <el-form label-position="top" :model="formData" class="settings-form">
-                <el-form-item label="模型提供商">
-                  <el-radio-group v-model="formData.provider" class="provider-radio-group">
-                    <el-radio-button label="minimax">MiniMax</el-radio-button>
-                  </el-radio-group>
-                </el-form-item>
-
-                <el-form-item label="API Key">
-                  <el-input
-                    v-model="formData.apiKey"
-                    :type="showApiKey ? 'text' : 'password'"
-                    placeholder="请输入 API Key"
-                    class="api-key-input"
-                  >
-                    <template #append>
-                      <el-button @click="showApiKey = !showApiKey">
-                        <el-icon>
-                          <EyeIcon v-if="!showApiKey" />
-                          <EyeOffIcon v-else />
-                        </el-icon>
-                      </el-button>
-                    </template>
-                  </el-input>
-                </el-form-item>
-
-                <el-form-item label="模型名称">
-                  <el-select v-model="formData.model" placeholder="选择模型" style="width: 100%;">
-                    <el-option
-                      v-for="model in availableModels"
-                      :key="model.value"
-                      :label="model.label"
-                      :value="model.value"
-                    />
-                  </el-select>
-                </el-form-item>
-
-                <el-form-item label="温度 (0-1)">
-                  <el-slider
-                    v-model="formData.temperature"
-                    :min="0"
-                    :max="1"
-                    :step="0.1"
-                    :format-tooltip="(val: number) => val.toFixed(1)"
-                  />
-                </el-form-item>
-
-                <el-form-item>
-                  <el-checkbox v-model="formData.autoInjectSchema">自动注入数据库 Schema</el-checkbox>
-                </el-form-item>
-
-                <div class="form-actions">
-                  <el-button type="primary" @click="testConnection" :loading="testing">
-                    测试连接
-                  </el-button>
-                </div>
-              </el-form>
-            </div>
-
-            <!-- 编辑器设置 -->
-            <div v-show="activeTab === 'editor'" class="settings-panel">
-              <h3>编辑器设置</h3>
-              
-              <el-form label-position="top" :model="editorSettings" class="settings-form">
-                <el-form-item label="字体大小">
-                  <el-slider
-                    v-model="editorSettings.fontSize"
-                    :min="10"
-                    :max="24"
-                    :step="1"
-                  />
-                </el-form-item>
-
-                <el-form-item label="Tab 大小">
-                  <el-select v-model="editorSettings.tabSize" style="width: 100%;">
-                    <el-option label="2 空格" :value="2" />
-                    <el-option label="4 空格" :value="4" />
-                    <el-option label="8 空格" :value="8" />
-                  </el-select>
-                </el-form-item>
-              </el-form>
-            </div>
-
-            <!-- 外观设置 -->
-            <div v-show="activeTab === 'appearance'" class="settings-panel">
-              <h3>外观设置</h3>
-              
-              <el-form label-position="top" class="settings-form">
-                <el-form-item label="主题">
-                  <el-radio-group v-model="appearanceSettings.theme">
-                    <el-radio-button label="light">浅色</el-radio-button>
-                    <el-radio-button label="dark">深色</el-radio-button>
-                  </el-radio-group>
-                </el-form-item>
-              </el-form>
-            </div>
-
-            <!-- 关于 -->
-            <div v-show="activeTab === 'about'" class="settings-panel">
-              <h3>关于应用</h3>
-              <div class="about-info">
-                <div class="about-logo">
-                  <img src="/logo_transparent100.png" alt="Logo" />
-                </div>
-                <h4>星赫系列 - 数据管理工具</h4>
-                <p class="version">版本 0.1.0</p>
-                <p class="desc">基于 Tauri + Vue3 的现代化数据库管理专家</p>
-                <p class="copyright">© 2026 星赫时代</p>
-              </div>
-            </div>
+      <div class="settings-sidebar">
+        <el-menu
+          v-model="activeTab"
+          class="settings-menu"
+          @select="handleMenuSelect"
+        >
+          <el-menu-item index="ai">
+            <el-icon><SparklesIcon :size="18" /></el-icon>
+            <span>AI 配置</span>
+          </el-menu-item>
+          <el-menu-item index="editor">
+            <el-icon><CodeIcon :size="18" /></el-icon>
+            <span>编辑器</span>
+          </el-menu-item>
+          <el-menu-item index="about">
+            <el-icon><InfoIcon :size="18" /></el-icon>
+            <span>关于</span>
+          </el-menu-item>
+        </el-menu>
+      </div>
+      
+      <div class="settings-content">
+        <!-- AI 配置 -->
+        <div v-show="activeTab === 'ai'" class="settings-panel">
+          <div class="panel-header">
+            <h3>AI 模型设置</h3>
+            <p class="panel-desc">配置 AI 助手使用的模型参数和连接信息</p>
           </div>
-        </el-col>
-      </el-row>
+          
+          <el-form label-position="top" :model="formData" class="settings-form">
+            <el-form-item label="模型提供商">
+              <el-radio-group v-model="formData.provider" class="provider-radio-group">
+                <el-radio-button label="minimax">MiniMax</el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+
+            <el-form-item label="API Key">
+              <el-input
+                v-model="formData.apiKey"
+                :type="showApiKey ? 'text' : 'password'"
+                placeholder="请输入 API Key"
+                class="api-key-input"
+              >
+                <template #append>
+                  <el-button @click="showApiKey = !showApiKey" tabindex="-1">
+                    <el-icon>
+                      <EyeIcon v-if="!showApiKey" />
+                      <EyeOffIcon v-else />
+                    </el-icon>
+                  </el-button>
+                </template>
+              </el-input>
+            </el-form-item>
+
+            <el-form-item label="模型名称">
+              <el-select v-model="formData.model" placeholder="选择模型" style="width: 100%;">
+                <el-option
+                  v-for="model in availableModels"
+                  :key="model.value"
+                  :label="model.label"
+                  :value="model.value"
+                />
+              </el-select>
+            </el-form-item>
+
+            <el-form-item>
+              <template #label>
+                <div class="flex-label">
+                  <span>温度 (0-1)</span>
+                  <span class="value-display">{{ formData.temperature }}</span>
+                </div>
+              </template>
+              <el-slider
+                v-model="formData.temperature"
+                :min="0"
+                :max="1"
+                :step="0.1"
+                :show-tooltip="false"
+              />
+            </el-form-item>
+
+            <el-form-item>
+              <el-checkbox v-model="formData.autoInjectSchema">自动注入数据库 Schema</el-checkbox>
+            </el-form-item>
+
+            <div class="form-actions">
+              <el-button type="primary" plain @click="testConnection" :loading="testing">
+                测试连接
+              </el-button>
+            </div>
+          </el-form>
+        </div>
+
+        <!-- 编辑器设置 -->
+        <div v-show="activeTab === 'editor'" class="settings-panel">
+          <div class="panel-header">
+            <h3>编辑器设置</h3>
+            <p class="panel-desc">自定义 SQL 编辑器的显示和行为</p>
+          </div>
+          
+          <el-form label-position="top" :model="editorSettings" class="settings-form">
+            <el-form-item>
+              <template #label>
+                <div class="flex-label">
+                  <span>字体大小</span>
+                  <span class="value-display">{{ editorSettings.fontSize }}px</span>
+                </div>
+              </template>
+              <el-slider
+                v-model="editorSettings.fontSize"
+                :min="10"
+                :max="24"
+                :step="1"
+                :show-tooltip="false"
+              />
+            </el-form-item>
+
+            <el-form-item label="Tab 大小">
+              <el-select v-model="editorSettings.tabSize" style="width: 100%;">
+                <el-option label="2 空格" :value="2" />
+                <el-option label="4 空格" :value="4" />
+                <el-option label="8 空格" :value="8" />
+              </el-select>
+            </el-form-item>
+
+            <el-form-item>
+              <el-checkbox v-model="editorSettings.wordWrap">自动换行</el-checkbox>
+            </el-form-item>
+          </el-form>
+        </div>
+
+        <!-- 关于 -->
+        <div v-show="activeTab === 'about'" class="settings-panel">
+          <div class="about-content">
+            <div class="about-logo">
+              <img src="/logo_transparent100.png" alt="Logo" />
+            </div>
+            <h3 class="app-name">DataHandler</h3>
+            <p class="app-version">版本号: v0.1.0</p>
+            <p class="app-desc">基于 Tauri + Vue3 + Rust 的现代化数据库管理专家</p>
+            <div class="copyright">© 2026 星赫时代(上海)信息科技有限公司</div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <template #footer>
@@ -167,14 +167,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Eye as EyeIcon,
   EyeOff as EyeOffIcon,
   Sparkles as SparklesIcon,
   Code as CodeIcon,
-  Palette as PaletteIcon,
   Info as InfoIcon
 } from 'lucide-vue-next'
 import { useAiChatStore } from '@/stores/aiChat'
@@ -211,11 +210,8 @@ const formData = ref({
 
 const editorSettings = ref({
   fontSize: 14,
-  tabSize: 2
-})
-
-const appearanceSettings = ref({
-  theme: 'light' as const
+  tabSize: 2,
+  wordWrap: true
 })
 
 const availableModels = computed(() => {
@@ -240,7 +236,6 @@ function loadSettings() {
 
   const appSettings = settingsStore.settings
   editorSettings.value = { ...appSettings.editor }
-  appearanceSettings.value = { ...appSettings.appearance }
 }
 
 async function testConnection() {
@@ -305,8 +300,7 @@ async function handleSave() {
     })
 
     await settingsStore.updateSettings({
-      editor: { ...editorSettings.value },
-      appearance: { ...appearanceSettings.value }
+      editor: { ...editorSettings.value }
     })
 
     ElMessage.success('设置已保存')
@@ -330,53 +324,101 @@ watch(visible, (newVal) => {
 </script>
 
 <style scoped>
+/* Dialog Override */
+:global(.settings-dialog-wrapper .el-dialog__body) {
+  padding: 0 !important;
+}
+
+:global(.settings-dialog-wrapper .el-dialog__header) {
+  margin-right: 0;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
 .settings-container {
-  min-height: 400px;
+  display: flex;
+  min-height: 520px;
+}
+
+/* Sidebar Styling */
+.settings-sidebar {
+  width: 200px;
+  background-color: var(--el-fill-color-light);
+  border-right: 1px solid var(--el-border-color-lighter);
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
 }
 
 .settings-menu {
-  border-right: 1px solid var(--divider-color);
+  border-right: none;
   background: transparent;
+  width: 100%;
 }
 
 .settings-menu .el-menu-item {
-  border-radius: var(--radius-small);
-  margin: 2px 4px;
+  border-radius: 8px;
+  margin: 4px 0;
   height: 40px;
   line-height: 40px;
+  color: var(--el-text-color-regular);
+}
+
+.settings-menu .el-menu-item:hover {
+  background-color: var(--el-fill-color);
 }
 
 .settings-menu .el-menu-item.is-active {
-  background-color: rgba(var(--color-primary-rgb), 0.1);
-  color: var(--color-primary);
+  background-color: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-weight: 500;
 }
 
+.settings-menu .el-menu-item .el-icon {
+  margin-right: 8px;
+}
+
+/* Content Area Styling */
 .settings-content {
-  padding-left: 16px;
-  min-height: 400px;
+  flex: 1;
+  padding: 24px 32px;
+  background-color: var(--el-bg-color);
 }
 
-.settings-panel h3 {
-  margin: 0 0 20px 0;
-  font-size: 16px;
+.panel-header {
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  padding-bottom: 16px;
+}
+
+.panel-header h3 {
+  margin: 0 0 8px 0;
+  font-size: 18px;
   font-weight: 600;
-  color: var(--text-primary);
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--divider-color);
+  color: var(--el-text-color-primary);
+}
+
+.panel-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
 }
 
 .settings-form {
-  max-width: 400px;
+  max-width: 480px;
 }
 
-.provider-radio-group {
+.flex-label {
   display: flex;
-  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
 }
 
-.provider-radio-group .el-radio-button {
-  --el-radio-button-checked-bg-color: var(--color-primary);
-  --el-radio-button-checked-input-border-color: var(--color-primary);
+.value-display {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-weight: normal;
 }
 
 .api-key-input {
@@ -385,30 +427,32 @@ watch(visible, (newVal) => {
 
 .form-actions {
   display: flex;
-  gap: 12px;
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid var(--divider-color);
+  justify-content: flex-start;
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--el-border-color-lighter);
 }
 
 .dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
+  padding-top: 8px;
 }
 
-.about-info {
+/* About Section */
+.about-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
-  padding: 20px 0;
+  padding: 40px 20px;
 }
 
 .about-logo {
   width: 80px;
   height: 80px;
-  margin: 0 auto 16px;
+  margin-bottom: 20px;
   background-color: var(--bg-primary);
   border-radius: 16px;
-  padding: 8px;
+  padding: 12px;
   box-shadow: var(--shadow-sm);
 }
 
@@ -418,32 +462,33 @@ watch(visible, (newVal) => {
   object-fit: contain;
 }
 
-.about-info h4 {
-  margin: 0 0 8px;
+.app-name {
+  margin: 0 0 12px 0;
   font-size: 18px;
   font-weight: 600;
   color: var(--text-primary);
 }
 
-.about-info .version {
-  display: inline-block;
-  margin: 0 0 12px;
-  font-size: 12px;
+.app-version {
+  margin: 0 0 16px 0;
+  font-size: 13px;
   color: var(--color-primary);
+  font-weight: 600;
   background-color: rgba(var(--color-primary-rgb), 0.1);
-  padding: 2px 8px;
+  padding: 4px 12px;
   border-radius: var(--radius-full);
 }
 
-.about-info .desc {
-  margin: 0 0 16px;
-  font-size: 13px;
+.app-desc {
+  font-size: 14px;
   color: var(--text-secondary);
+  line-height: 1.6;
+  margin-bottom: 24px;
+  max-width: 320px;
 }
 
-.about-info .copyright {
-  margin: 0;
-  font-size: 11px;
+.copyright {
+  font-size: 12px;
   color: var(--text-tertiary);
 }
 </style>

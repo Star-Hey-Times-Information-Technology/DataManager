@@ -1,5 +1,5 @@
 {
-  "name": "data-management",
+  "name": "data-handler",
   "version": "0.1.0",
   "description": "A Tauri + Vue3 Database Management Desktop Application",
   "type": "module",
@@ -15,9 +15,11 @@
     "@tauri-apps/plugin-dialog": "^2.6.0",
     "@tauri-apps/plugin-fs": "^2.4.5",
     "@tauri-apps/plugin-store": "^2.4.2",
+    "@types/markdown-it": "^14.1.2",
     "@vueuse/core": "^10.7.0",
     "element-plus": "^2.5.0",
     "lucide-vue-next": "^0.562.0",
+    "markdown-it": "^14.1.0",
     "monaco-editor": "^0.45.0",
     "pinia": "^2.1.0",
     "pinia-plugin-persistedstate": "^4.7.1",
